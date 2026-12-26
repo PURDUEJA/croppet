@@ -116,31 +116,78 @@ struct CanvasTests {
         #expect(textPixels.count > 50)
     }
 
-    /// Set MARQUEE_SNAPSHOT to a path to get a picture of the overlay.
-    @Test func snapshot() throws {
-        guard let path = ProcessInfo.processInfo.environment["MARQUEE_SNAPSHOT"] else { return }
-        let big = OverlayPanel(frame: CGRect(x: 0, y: 0, width: 900, height: 500), image: canvas.image, state: state)
-        func at(_ t: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
-            NSEvent.mouseEvent(with: t, location: CGPoint(x: x, y: 500 - y), modifierFlags: [], timestamp: 0,
-                               windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    func overlay(_ size: CGSize = CGSize(width: 1440, height: 900)) -> Canvas {
+        OverlayPanel(frame: CGRect(origin: .zero, size: size), image: canvas.image, state: state).canvas
+    }
+
+    @Test func toolbarSitsLeftAndMovesOnlyWithoutRoom() {
+        let canvas = overlay()
+        canvas.select(CGRect(x: 400, y: 200, width: 300, height: 200))
+        #expect(canvas.toolbar.frame.maxX == 390)
+        canvas.select(CGRect(x: 20, y: 200, width: 300, height: 200))
+        #expect(canvas.toolbar.frame.minX == 330)
+        canvas.select(CGRect(x: 0, y: 0, width: 1440, height: 900))
+        #expect(canvas.toolbar.frame.minX == 10)
+        // Near the bottom it slides up to stay on screen.
+        canvas.select(CGRect(x: 400, y: 850, width: 300, height: 40))
+        #expect(canvas.toolbar.frame.maxY == 892)
+    }
+
+    @Test func pickersOpenBesideTheColumnAndStayOnScreen() {
+        let canvas = overlay()
+        for picker in [Picker.color, .width] {
+            canvas.select(CGRect(x: 400, y: 200, width: 300, height: 200))
+            canvas.togglePicker(picker)
+            #expect(canvas.toolbar.frame.minX == 350 && canvas.toolbar.frame.width > 100)
+            // Column pushed to the right edge: the picker opens leftwards and the column stays put.
+            canvas.select(CGRect(x: 20, y: 200, width: 1362, height: 200))
+            #expect(canvas.toolbar.frame.maxX == 1432 && canvas.toolbar.frame.width > 100)
+            canvas.togglePicker(picker)
+            #expect(canvas.toolbar.frame.minX == 1392 && canvas.toolbar.frame.width == 40)
         }
-        func pull(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) {
-            big.canvas.mouseDown(with: at(.leftMouseDown, a, b))
-            big.canvas.mouseDragged(with: at(.leftMouseDragged, c, d))
-            big.canvas.mouseUp(with: at(.leftMouseUp, c, d))
+    }
+
+    /// The toolbar fits common laptop screens, at the "larger text" setting too.
+    @Test(arguments: [(1024, 640), (1440, 900), (1470, 956), (1512, 982), (1710, 1107), (1728, 1117)])
+    func toolbarFitsSmallScreens(width: Int, height: Int) {
+        let canvas = overlay(CGSize(width: width, height: height))
+        canvas.selectEverything()
+        #expect(canvas.bounds.contains(canvas.toolbar.frame))
+    }
+
+    @Test func dropdownTouchesTheMenuBar() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        for x in [5.0, 972, 1435] {
+            let dropdown = DropdownPanel(content: SettingsView(hotKey: HotKey {}) {})
+            dropdown.open(at: CGPoint(x: x, y: 885), screen: screen, menuBarBottom: 870)
+            #expect(dropdown.frame.maxY == 868)
+            #expect(dropdown.frame.minX >= 8 && dropdown.frame.maxX <= 1432)
+            #expect(dropdown.frame.width == 240 && dropdown.frame.height > 100)
+            if x == 972 { #expect(abs(dropdown.frame.midX - x) <= 1) }
+            save(dropdown.contentView!, "dropdown")
+            dropdown.close()
         }
-        pull(100, 60, 800, 400)
-        for (i, tool) in Tool.allCases.enumerated() where tool != .text {
-            state.tool = tool
-            pull(130 + CGFloat(i) * 100, 100, 200 + CGFloat(i) * 100, 180)
-        }
-        state.tool = .text
-        big.canvas.mouseDown(with: at(.leftMouseDown, 150, 250))
-        big.canvas.editor?.insertText("Two lines\nof text", replacementRange: NSRange(location: 0, length: 0))
-        big.canvas.commitText()
-        big.canvas.layoutSubtreeIfNeeded()
-        let rep = try #require(big.canvas.bitmapImageRepForCachingDisplay(in: big.canvas.bounds))
-        big.canvas.cacheDisplay(in: big.canvas.bounds, to: rep)
-        try rep.representation(using: .png, properties: [:])!.write(to: URL(filePath: path))
+    }
+
+    /// Set MARQUEE_SNAPSHOTS to a folder to get pictures of the interface.
+    func save(_ view: NSView, _ name: String) {
+        guard let folder = ProcessInfo.processInfo.environment["MARQUEE_SNAPSHOTS"],
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.layoutSubtreeIfNeeded()
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: "\(folder)/\(name).png"))
+    }
+
+    @Test func snapshots() {
+        let canvas = overlay(CGSize(width: 900, height: 560))
+        state.tool = .box
+        canvas.select(CGRect(x: 200, y: 60, width: 500, height: 300))
+        canvas.togglePicker(.color)
+        save(canvas, "color")
+        canvas.togglePicker(.width)
+        save(canvas, "size")
+        canvas.togglePicker(.width)
+        canvas.selectEverything()
+        save(canvas, "full")
     }
 }

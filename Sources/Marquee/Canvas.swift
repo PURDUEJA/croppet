@@ -22,7 +22,8 @@ final class Canvas: NSView, NSTextViewDelegate {
     private(set) var editor: NSTextView?
     private var draft: Annotation?
     private var drag: Drag?
-    private var toolbar: NSView!
+    private(set) var toolbar: NSHostingView<Toolbar>!
+    private(set) var picker: Picker?
 
     init(frame: CGRect, image: CGImage, state: ToolState) {
         self.image = image
@@ -30,6 +31,7 @@ final class Canvas: NSView, NSTextViewDelegate {
         super.init(frame: frame)
         toolbar = NSHostingView(rootView: Toolbar(
             state: state,
+            toggle: { [weak self] in self?.togglePicker($0) },
             changed: { [weak self] in self?.toolChanged() },
             undo: { [weak self] in self?.undo() },
             copy: { [weak self] in self?.copyImage() },
@@ -76,6 +78,10 @@ final class Canvas: NSView, NSTextViewDelegate {
     override func mouseDown(with event: NSEvent) {
         let p = location(event)
         if !toolbar.isHidden, toolbar.frame.contains(p) { return }
+        if picker != nil {
+            picker = nil
+            return refresh()
+        }
         let wasEditing = editor != nil
         commitText()
 
@@ -139,9 +145,13 @@ final class Canvas: NSView, NSTextViewDelegate {
         if !toolbar.isHidden, toolbar.frame.contains(p) {
             NSCursor.arrow.set()
         } else if let handle = handle(at: p) {
-            let positions: [NSCursor.FrameResizePosition] =
-                [.topLeft, .top, .topRight, .left, .right, .bottomLeft, .bottom, .bottomRight]
-            NSCursor.frameResize(position: positions[handle], directions: .all).set()
+            if #available(macOS 15, *) {
+                let positions: [NSCursor.FrameResizePosition] =
+                    [.topLeft, .top, .topRight, .left, .right, .bottomLeft, .bottom, .bottomRight]
+                NSCursor.frameResize(position: positions[handle], directions: .all).set()
+            } else {
+                NSCursor.crosshair.set()
+            }
         } else if let selection, selection.contains(p), state.tool == nil {
             NSCursor.openHand.set()
         } else if let selection, selection.contains(p), state.tool == .text {
@@ -227,6 +237,11 @@ final class Canvas: NSView, NSTextViewDelegate {
         if let rep = render() { onSave(rep) }
     }
 
+    func togglePicker(_ kind: Picker) {
+        picker = picker == kind ? nil : kind
+        refresh()
+    }
+
     private func toolChanged() {
         if state.tool != .text { commitText() }
         if let editor {
@@ -290,13 +305,22 @@ final class Canvas: NSView, NSTextViewDelegate {
             toolbar.isHidden = true
             return
         }
-        let size = toolbar.fittingSize
-        var y = s.maxY + 10
-        if y + size.height > bounds.height - 8 { y = s.minY - size.height - 10 }
-        if y < 8 { y = s.maxY - size.height - 10 }
+        // Left of the selection; else right of it; else inside its left edge.
+        let column = Toolbar.columnWidth
+        var x = s.minX - column - 10
+        if x < 8 { x = s.maxX + 10 }
+        if x + column > bounds.width - 8 { x = s.minX + 10 }
+
+        toolbar.rootView.picker = picker
+        toolbar.rootView.pickerOnLeft = false
+        var size = toolbar.fittingSize
+        if x + size.width > bounds.width - 8 {
+            toolbar.rootView.pickerOnLeft = true
+            size = toolbar.fittingSize
+            x -= size.width - column
+        }
         toolbar.frame = CGRect(
-            x: max(8, min(s.maxX - size.width, bounds.width - size.width - 8)), y: y,
-            width: size.width, height: size.height)
+            x: x, y: max(8, min(s.minY, bounds.height - size.height - 8)), width: size.width, height: size.height)
         toolbar.isHidden = false
     }
 
@@ -330,9 +354,10 @@ final class Canvas: NSView, NSTextViewDelegate {
             .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.white,
         ]
         let size = label.size(withAttributes: attributes)
-        let box = CGRect(
+        var box = CGRect(
             x: selection.minX, y: selection.minY < 30 ? selection.minY + 8 : selection.minY - size.height - 14,
             width: size.width + 12, height: size.height + 6)
+        if !toolbar.isHidden, toolbar.frame.intersects(box) { box.origin.x = toolbar.frame.maxX + 8 }
         NSColor.black.withAlphaComponent(0.75).setFill()
         NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
         label.draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attributes)

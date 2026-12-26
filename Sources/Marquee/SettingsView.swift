@@ -19,16 +19,23 @@ struct SettingsView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
 
-            LabeledContent("Shortcut") {
+            HStack {
+                Text("Shortcut")
+                Spacer()
                 Button(monitor == nil ? shortcut.label : "Press keys…") {
                     monitor == nil ? startRecording() : stopRecording()
                 }
                 .accessibilityLabel("Change shortcut, currently \(shortcut.label)")
             }
-            Toggle("Open at login", isOn: $openAtLogin)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
+            HStack {
+                Text("Open at login")
+                Spacer()
+                Toggle("Open at login", isOn: $openAtLogin)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
+            }
 
             if let problem {
                 Text(problem).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
@@ -38,8 +45,11 @@ struct SettingsView: View {
         }
         .padding(14)
         .frame(width: 240)
+        .onAppear { if !hotKey.isRegistered { problem = taken } }
         .onDisappear(perform: stopRecording)
     }
+
+    private var taken: String { "\(shortcut.label) isn't available. Pick another shortcut." }
 
     private func startRecording() {
         problem = nil
@@ -62,7 +72,7 @@ struct SettingsView: View {
         guard let monitor else { return }
         NSEvent.removeMonitor(monitor)
         self.monitor = nil
-        problem = hotKey.register(shortcut) ? nil : "\(shortcut.label) is taken. Pick another."
+        problem = hotKey.register(shortcut) ? nil : taken
     }
 
     private func setOpenAtLogin(_ on: Bool) {

@@ -57,6 +57,7 @@ struct Shortcut: Codable, Equatable {
 final class HotKey {
     private var ref: EventHotKeyRef?
     private let action: () -> Void
+    var isRegistered: Bool { ref != nil }
 
     init(action: @escaping () -> Void) {
         self.action = action

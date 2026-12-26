@@ -16,7 +16,7 @@ enum Main {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
-    private let popover = NSPopover()
+    private var dropdown: DropdownPanel?
     private let state = ToolState()
     private var hotKey: HotKey!
     private var panels: [OverlayPanel] = []
@@ -24,13 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         hotKey = HotKey { [weak self] in MainActor.assumeIsolated { self?.capture() } }
-        if !hotKey.register(.saved) { NSLog("Marquee: could not register %@", Shortcut.saved.label) }
+        _ = hotKey.register(.saved)  // The dropdown says so if this failed.
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Marquee")
         statusItem.button?.target = self
-        statusItem.button?.action = #selector(togglePopover)
-        popover.behavior = .transient
+        statusItem.button?.action = #selector(toggleDropdown)
+        statusItem.button?.sendAction(on: .leftMouseDown)
 
         // The frozen pictures no longer match once screens are added, removed or resized.
         NotificationCenter.default.addObserver(
@@ -38,21 +38,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in MainActor.assumeIsolated { self?.closeOverlay() } }
     }
 
-    @objc private func togglePopover() {
-        guard let button = statusItem.button else { return }
-        if popover.isShown { return popover.performClose(nil) }
-        popover.contentViewController = NSHostingController(
-            rootView: SettingsView(hotKey: hotKey) { [weak self] in self?.capture() })
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        NSApp.activate()
-        popover.contentViewController?.view.window?.makeKey()
+    @objc private func toggleDropdown() {
+        // Clicking the icon while the dropdown is open has already closed it by the time we get here.
+        if let dropdown, dropdown.isVisible || dropdown.closedAt.timeIntervalSinceNow > -0.3 { return dropdown.close() }
+        openDropdown(at: NSEvent.mouseLocation)
+    }
+
+    /// Opening the app again shows the dropdown, in case macOS or a crowded menu bar hides the icon.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if let screen = NSScreen.main?.frame, panels.isEmpty {
+            dropdown?.close()
+            openDropdown(at: CGPoint(x: screen.maxX - 1, y: screen.maxY - 1))
+        }
+        return false
+    }
+
+    private func openDropdown(at click: CGPoint) {
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(click, $0.frame, false) }) ?? .main else { return }
+        let dropdown = DropdownPanel(content: SettingsView(hotKey: hotKey) { [weak self] in self?.capture() })
+        self.dropdown = dropdown
+        dropdown.open(at: click, screen: screen.frame, menuBarBottom: min(
+            screen.visibleFrame.maxY, screen.frame.maxY - NSStatusBar.system.thickness))
     }
 
     // MARK: Capture
 
     private func capture() {
         guard !isCapturing, panels.isEmpty else { return }
-        popover.close()
+        dropdown?.close()
         guard CGPreflightScreenCaptureAccess() else { return askForPermission() }
         isCapturing = true
         Task {
