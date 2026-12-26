@@ -1,3 +1,12 @@
 .build/
 build/
+.swiftpm/
+*.xcodeproj/
+xcuserdata/
 .DS_Store
+.claude/
+.idea/
+.vscode/
+.env*
+*.p12
+*.log

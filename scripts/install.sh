@@ -1,10 +1,17 @@
 #!/bin/bash
 # Builds Marquee, puts it in /Applications and starts it.
+# --keep-permission: for development, see below.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ID=io.github.purdueja.marquee
 APP=build/Marquee.app
+DEST=/Applications/Marquee.app
+
+if [[ -e "$DEST" && "$(defaults read "$DEST/Contents/Info" CFBundleIdentifier 2>/dev/null)" != "$ID" ]]; then
+  echo "A different app is already at $DEST. Move or rename it, then run this again." >&2
+  exit 1
+fi
 
 swift build -c release --scratch-path .build/app
 rm -rf "$APP"
@@ -27,11 +34,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 
-# shortcut: identified by name only, so macOS keeps the Screen Recording permission across rebuilds;
-# switch to a Developer ID certificate before giving the app to anyone else.
-codesign --force --sign - --identifier "$ID" -r="designated => identifier \"$ID\"" "$APP"
+SIGN=(codesign --force --sign - --identifier "$ID")
+if [[ "${1:-}" == --keep-permission ]]; then
+  # shortcut: identified by name only, so rebuilding keeps the Screen Recording permission, but so could any
+  # other app on this Mac that claims the same name. For development; use a Developer ID to distribute the app.
+  SIGN+=(-r="designated => identifier \"$ID\"")
+fi
+"${SIGN[@]}" "$APP"
 
-pkill -x Marquee && sleep 1 || true
-rm -rf /Applications/Marquee.app
-cp -R "$APP" /Applications/
-open /Applications/Marquee.app
+pkill -f "^$DEST/Contents/MacOS/Marquee" && sleep 1 || true
+rm -rf "$DEST"
+cp -R "$APP" "$DEST"
+open "$DEST"

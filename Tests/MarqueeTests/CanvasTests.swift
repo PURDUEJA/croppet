@@ -164,30 +164,60 @@ struct CanvasTests {
             #expect(dropdown.frame.minX >= 8 && dropdown.frame.maxX <= 1432)
             #expect(dropdown.frame.width == 240 && dropdown.frame.height > 100)
             if x == 972 { #expect(abs(dropdown.frame.midX - x) <= 1) }
-            save(dropdown.contentView!, "dropdown")
             dropdown.close()
         }
     }
 
-    /// Set MARQUEE_SNAPSHOTS to a folder to get pictures of the interface.
-    func save(_ view: NSView, _ name: String) {
-        guard let folder = ProcessInfo.processInfo.environment["MARQUEE_SNAPSHOTS"],
-              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.layoutSubtreeIfNeeded()
-        view.cacheDisplay(in: view.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: URL(filePath: "\(folder)/\(name).png"))
-    }
+    /// Set MARQUEE_SNAPSHOTS to a folder to redraw the README pictures, using made-up content.
+    @Test func snapshots() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MARQUEE_SNAPSHOTS"] else { return }
+        func save(_ view: NSView, over picture: CGImage? = nil, _ name: String) throws {
+            view.layoutSubtreeIfNeeded()
+            let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            view.cacheDisplay(in: view.bounds, to: rep)
+            if let picture {
+                let context = try #require(NSGraphicsContext(bitmapImageRep: rep)).cgContext
+                context.setBlendMode(.destinationOver)
+                context.draw(picture, in: view.bounds)
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            try rep.representation(using: .png, properties: [:])!.write(to: URL(filePath: "\(folder)/\(name).png"))
+        }
 
-    @Test func snapshots() {
-        let canvas = overlay(CGSize(width: 900, height: 560))
-        state.tool = .box
-        canvas.select(CGRect(x: 200, y: 60, width: 500, height: 300))
+        let size = CGSize(width: 960, height: 600)
+        let page = try #require(SamplePage.picture(size))
+        let canvas = OverlayPanel(frame: CGRect(origin: .zero, size: size), image: page, state: state).canvas
+        func pull(_ tool: Tool?, _ color: NSColor, _ a: CGPoint, _ b: CGPoint) {
+            func event(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: CGPoint(x: p.x, y: size.height - p.y), modifierFlags: [],
+                                   timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            state.tool = tool
+            state.color = color
+            canvas.mouseDown(with: event(.leftMouseDown, a))
+            canvas.mouseDragged(with: event(.leftMouseDragged, b))
+            canvas.mouseUp(with: event(.leftMouseUp, b))
+        }
+        pull(nil, .systemRed, CGPoint(x: 150, y: 90), CGPoint(x: 850, y: 520))
+        state.width = 8
+        pull(.highlighter, .systemYellow, CGPoint(x: 208, y: 143), CGPoint(x: 516, y: 143))
+        state.width = 4
+        pull(.box, .systemRed, CGPoint(x: 580, y: 177), CGPoint(x: 766, y: 283))
+        pull(.arrow, .systemRed, CGPoint(x: 508, y: 334), CGPoint(x: 572, y: 290))
+        pull(.text, .systemRed, CGPoint(x: 350, y: 318), CGPoint(x: 350, y: 318))
+        canvas.editor?.insertText("Best week yet!", replacementRange: NSRange(location: 0, length: 0))
+        canvas.commitText()
         canvas.togglePicker(.color)
-        save(canvas, "color")
-        canvas.togglePicker(.width)
-        save(canvas, "size")
-        canvas.togglePicker(.width)
-        canvas.selectEverything()
-        save(canvas, "full")
+        try save(canvas, over: page, "markup")
+
+        let hotKey = HotKey {}
+        _ = hotKey.register(.standard)
+        defer { hotKey.unregister() }
+        let dropdown = DropdownPanel(content: SettingsView(hotKey: hotKey) {})
+        dropdown.open(at: CGPoint(x: 700, y: 885), screen: CGRect(x: 0, y: 0, width: 1440, height: 900), menuBarBottom: 870)
+        defer { dropdown.close() }
+        try save(dropdown.contentView!, "dropdown")
     }
 }
