@@ -1,0 +1,146 @@
+import AppKit
+import Testing
+@testable import Marquee
+
+/// Drives the real overlay with synthetic mouse events over a plain white 400×300 "screen" at 2x.
+@MainActor
+@Suite(.serialized)
+struct CanvasTests {
+    let state = ToolState()
+    let panel: OverlayPanel
+    var canvas: Canvas { panel.canvas }
+
+    init() {
+        _ = NSApplication.shared
+        let ctx = CGContext(data: nil, width: 800, height: 600, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(.white)
+        ctx.fill(CGRect(x: 0, y: 0, width: 800, height: 600))
+        // Blue strip along the top, to catch an upside-down or offset crop.
+        ctx.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 560, width: 800, height: 40))
+        panel = OverlayPanel(frame: CGRect(x: 0, y: 0, width: 400, height: 300), image: ctx.makeImage()!, state: state)
+    }
+
+    func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 300 - y), modifierFlags: [], timestamp: 0,
+                           windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+    }
+
+    func drag(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) {
+        canvas.mouseDown(with: mouse(.leftMouseDown, x0, y0))
+        canvas.mouseDragged(with: mouse(.leftMouseDragged, x1, y1))
+        canvas.mouseUp(with: mouse(.leftMouseUp, x1, y1))
+    }
+
+    func isRed(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Bool {
+        guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+        return c.redComponent > 0.8 && c.greenComponent < 0.5 && c.blueComponent < 0.5
+    }
+
+    @Test func selectMoveAndResize() {
+        drag(200, 150, 100, 50)
+        #expect(canvas.selection == CGRect(x: 100, y: 50, width: 100, height: 100))
+        drag(150, 120, 170, 130)
+        #expect(canvas.selection == CGRect(x: 120, y: 60, width: 100, height: 100))
+        drag(220, 160, 240, 200)
+        #expect(canvas.selection == CGRect(x: 120, y: 60, width: 120, height: 140))
+        drag(150, 120, 0, 0)
+        #expect(canvas.selection?.origin == .zero)
+    }
+
+    @Test func cropIsFullResolutionAndRightWayUp() throws {
+        drag(50, 0, 150, 60)
+        let rep = try #require(canvas.render())
+        #expect(rep.pixelsWide == 200 && rep.pixelsHigh == 120)
+        #expect(rep.size == CGSize(width: 100, height: 60))
+        #expect(try #require(rep.colorAt(x: 100, y: 10)).redComponent < 0.2)
+        #expect(try #require(rep.colorAt(x: 100, y: 100)).redComponent > 0.9)
+    }
+
+    @Test func everyShapeLandsWhereItWasDrawn() throws {
+        drag(50, 50, 350, 250)
+        for tool in Tool.allCases where tool != .text && tool != .highlighter {
+            state.tool = tool
+            drag(100, 100, 200, 200)
+            let rep = try #require(canvas.render())
+            // Box and ellipse touch the top edge midpoint or left edge; the rest cross the middle.
+            let (x, y) = switch tool {
+            case .box, .ellipse: (200, 100)
+            default: (200, 200)
+            }
+            #expect(isRed(rep, x, y), "\(tool)")
+            canvas.undo()
+            #expect(canvas.annotations.isEmpty)
+        }
+    }
+
+    @Test func marksProtectTheSelection() {
+        drag(50, 50, 200, 200)
+        state.tool = .line
+        drag(100, 100, 150, 150)
+        drag(300, 250, 350, 290)
+        #expect(canvas.selection == CGRect(x: 50, y: 50, width: 150, height: 150))
+        #expect(canvas.annotations.count == 1)
+    }
+
+    @Test func rightClickCopyIncludesMarkupAndUnfinishedText() throws {
+        let board = NSPasteboard.general
+        let before = (board.pasteboardItems ?? []).map { old in
+            let item = NSPasteboardItem()
+            for type in old.types { if let data = old.data(forType: type) { item.setData(data, forType: type) } }
+            return item
+        }
+        defer {
+            board.clearContents()
+            board.writeObjects(before)
+        }
+        var closed = false
+        canvas.onClose = { closed = true }
+        drag(50, 50, 350, 250)
+        state.tool = .box
+        drag(100, 100, 200, 200)
+        state.tool = .text
+        canvas.mouseDown(with: mouse(.leftMouseDown, 220, 100))
+        try #require(canvas.editor).insertText("Hi", replacementRange: NSRange(location: 0, length: 0))
+
+        let menu = try #require(canvas.editor?.menu(for: mouse(.rightMouseDown, 225, 105)))
+        #expect(menu.items[0].title == "Copy" && menu.items[0].isEnabled)
+        menu.performActionForItem(at: 0)
+
+        #expect(closed)
+        let png = try #require(board.data(forType: .png))
+        let rep = try #require(NSBitmapImageRep(data: png))
+        #expect(isRed(rep, 200, 100))
+        let textPixels = (340..<420).flatMap { x in (100..<170).map { (x, $0) } }.filter { isRed(rep, $0.0, $0.1) }
+        #expect(textPixels.count > 50)
+    }
+
+    /// Set MARQUEE_SNAPSHOT to a path to get a picture of the overlay.
+    @Test func snapshot() throws {
+        guard let path = ProcessInfo.processInfo.environment["MARQUEE_SNAPSHOT"] else { return }
+        let big = OverlayPanel(frame: CGRect(x: 0, y: 0, width: 900, height: 500), image: canvas.image, state: state)
+        func at(_ t: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
+            NSEvent.mouseEvent(with: t, location: CGPoint(x: x, y: 500 - y), modifierFlags: [], timestamp: 0,
+                               windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        func pull(_ a: CGFloat, _ b: CGFloat, _ c: CGFloat, _ d: CGFloat) {
+            big.canvas.mouseDown(with: at(.leftMouseDown, a, b))
+            big.canvas.mouseDragged(with: at(.leftMouseDragged, c, d))
+            big.canvas.mouseUp(with: at(.leftMouseUp, c, d))
+        }
+        pull(100, 60, 800, 400)
+        for (i, tool) in Tool.allCases.enumerated() where tool != .text {
+            state.tool = tool
+            pull(130 + CGFloat(i) * 100, 100, 200 + CGFloat(i) * 100, 180)
+        }
+        state.tool = .text
+        big.canvas.mouseDown(with: at(.leftMouseDown, 150, 250))
+        big.canvas.editor?.insertText("Two lines\nof text", replacementRange: NSRange(location: 0, length: 0))
+        big.canvas.commitText()
+        big.canvas.layoutSubtreeIfNeeded()
+        let rep = try #require(big.canvas.bitmapImageRepForCachingDisplay(in: big.canvas.bounds))
+        big.canvas.cacheDisplay(in: big.canvas.bounds, to: rep)
+        try rep.representation(using: .png, properties: [:])!.write(to: URL(filePath: path))
+    }
+}

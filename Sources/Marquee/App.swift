@@ -1,0 +1,153 @@
+import AppKit
+import ScreenCaptureKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+@main
+enum Main {
+    static func main() {
+        let delegate = AppDelegate()
+        NSApplication.shared.delegate = delegate
+        NSApp.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) { NSApp.run() }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem!
+    private let popover = NSPopover()
+    private let state = ToolState()
+    private var hotKey: HotKey!
+    private var panels: [OverlayPanel] = []
+    private var isCapturing = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        hotKey = HotKey { [weak self] in MainActor.assumeIsolated { self?.capture() } }
+        if !hotKey.register(.saved) { NSLog("Marquee: could not register %@", Shortcut.saved.label) }
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        statusItem.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Marquee")
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(togglePopover)
+        popover.behavior = .transient
+
+        // The frozen pictures no longer match once screens are added, removed or resized.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.closeOverlay() } }
+    }
+
+    @objc private func togglePopover() {
+        guard let button = statusItem.button else { return }
+        if popover.isShown { return popover.performClose(nil) }
+        popover.contentViewController = NSHostingController(
+            rootView: SettingsView(hotKey: hotKey) { [weak self] in self?.capture() })
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        NSApp.activate()
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    // MARK: Capture
+
+    private func capture() {
+        guard !isCapturing, panels.isEmpty else { return }
+        popover.close()
+        guard CGPreflightScreenCaptureAccess() else { return askForPermission() }
+        isCapturing = true
+        Task {
+            defer { isCapturing = false }
+            do {
+                show(try await Self.pictures())
+            } catch {
+                NSApp.activate()
+                NSAlert(error: error).runModal()
+            }
+        }
+    }
+
+    private static func pictures() async throws -> [(NSScreen, CGImage)] {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let ourselves = content.applications.filter { $0.processID == getpid() }
+        var result: [(NSScreen, CGImage)] = []
+        for screen in NSScreen.screens {
+            let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+            guard let display = content.displays.first(where: { $0.displayID == id }) else { continue }
+            let filter = SCContentFilter(display: display, excludingApplications: ourselves, exceptingWindows: [])
+            let config = SCStreamConfiguration()
+            config.width = Int(screen.frame.width * screen.backingScaleFactor)
+            config.height = Int(screen.frame.height * screen.backingScaleFactor)
+            config.showsCursor = false
+            config.captureResolution = .best
+            result.append((screen, try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)))
+        }
+        return result
+    }
+
+    private func show(_ pictures: [(NSScreen, CGImage)]) {
+        state.tool = nil
+        panels = pictures.map { OverlayPanel(frame: $0.frame, image: $1, state: state) }
+        for panel in panels {
+            let canvas = panel.canvas
+            canvas.onClose = { [weak self] in self?.closeOverlay() }
+            canvas.onSave = { [weak self] in self?.save($0) }
+            canvas.mayStartSelection = { [weak self] in
+                let others = self?.panels.map(\.canvas).filter { $0 !== canvas } ?? []
+                guard others.allSatisfy({ $0.annotations.isEmpty && $0.editor == nil }) else { return false }
+                others.forEach { $0.select(nil) }
+                return true
+            }
+            panel.orderFrontRegardless()
+        }
+        (panels.first { $0.frame.contains(NSEvent.mouseLocation) } ?? panels.first)?.makeKey()
+        NSCursor.crosshair.set()
+    }
+
+    private func closeOverlay() {
+        panels.forEach { $0.close() }
+        panels = []
+        NSCursor.arrow.set()
+    }
+
+    private func save(_ rep: NSBitmapImageRep) {
+        let key = panels.first(where: \.isKeyWindow)
+        panels.forEach { $0.orderOut(nil) }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        let dialog = NSSavePanel()
+        dialog.allowedContentTypes = [.png]
+        dialog.nameFieldStringValue = "Screenshot \(format.string(from: .now)).png"
+        NSApp.activate()
+        if dialog.runModal() == .OK, let url = dialog.url {
+            do {
+                guard let png = rep.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+                try png.write(to: url)
+                return closeOverlay()
+            } catch {
+                NSAlert(error: error).runModal()
+            }
+        }
+        // Cancelled or failed: go back to the markup rather than lose it.
+        panels.forEach { $0.orderFrontRegardless() }
+        key?.makeKey()
+    }
+
+    private func askForPermission() {
+        // macOS shows its own prompt the first time only; after that we have to point the way.
+        if !UserDefaults.standard.bool(forKey: "askedForScreenRecording") {
+            UserDefaults.standard.set(true, forKey: "askedForScreenRecording")
+            CGRequestScreenCaptureAccess()
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = "Marquee needs Screen Recording permission"
+        alert.informativeText = "Turn on Marquee under Privacy & Security → Screen & System Audio Recording, then quit and reopen it."
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+        }
+    }
+}

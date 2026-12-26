@@ -1,0 +1,381 @@
+import AppKit
+import SwiftUI
+
+/// The layer over the frozen screen: selecting an area, marking it up, producing the final image.
+final class Canvas: NSView, NSTextViewDelegate {
+    private enum Drag {
+        case select(CGPoint)
+        case move(from: CGPoint, original: CGRect)
+        case resize(handle: Int, original: CGRect)
+        case draw
+    }
+
+    let image: CGImage
+    let state: ToolState
+    /// Asked before a new selection starts, so another screen can give up its own or refuse.
+    var mayStartSelection: () -> Bool = { true }
+    var onClose: () -> Void = {}
+    var onSave: (NSBitmapImageRep) -> Void = { _ in }
+
+    private(set) var selection: CGRect?
+    private(set) var annotations: [Annotation] = []
+    private(set) var editor: NSTextView?
+    private var draft: Annotation?
+    private var drag: Drag?
+    private var toolbar: NSView!
+
+    init(frame: CGRect, image: CGImage, state: ToolState) {
+        self.image = image
+        self.state = state
+        super.init(frame: frame)
+        toolbar = NSHostingView(rootView: Toolbar(
+            state: state,
+            changed: { [weak self] in self?.toolChanged() },
+            undo: { [weak self] in self?.undo() },
+            copy: { [weak self] in self?.copyImage() },
+            save: { [weak self] in self?.saveImage() },
+            close: { [weak self] in self?.onClose() }
+        ))
+        toolbar.isHidden = true
+        addSubview(toolbar)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // MARK: Selection
+
+    func select(_ rect: CGRect?) {
+        selection = rect
+        refresh()
+    }
+
+    private static let handleSpots: [(x: CGFloat, y: CGFloat)] =
+        [(0, 0), (0.5, 0), (1, 0), (0, 0.5), (1, 0.5), (0, 1), (0.5, 1), (1, 1)]
+
+    private func handleCenters(_ r: CGRect) -> [CGPoint] {
+        Self.handleSpots.map { CGPoint(x: r.minX + r.width * $0.x, y: r.minY + r.height * $0.y) }
+    }
+
+    private func handle(at p: CGPoint) -> Int? {
+        guard let selection else { return nil }
+        return handleCenters(selection).firstIndex { abs($0.x - p.x) <= 7 && abs($0.y - p.y) <= 7 }
+    }
+
+    private func location(_ event: NSEvent) -> CGPoint {
+        let p = convert(event.locationInWindow, from: nil)
+        return CGPoint(x: min(max(p.x, 0), bounds.width).rounded(), y: min(max(p.y, 0), bounds.height).rounded())
+    }
+
+    // MARK: Mouse
+
+    override func mouseDown(with event: NSEvent) {
+        let p = location(event)
+        if !toolbar.isHidden, toolbar.frame.contains(p) { return }
+        let wasEditing = editor != nil
+        commitText()
+
+        if let selection, let handle = handle(at: p) {
+            drag = .resize(handle: handle, original: selection)
+        } else if let selection, selection.contains(p) {
+            switch state.tool {
+            case nil:
+                drag = .move(from: p, original: selection)
+            case .text:
+                if !wasEditing { beginText(at: p) }
+                return
+            case let tool?:
+                draft = Annotation(tool: tool, color: state.color, width: state.width, points: [p])
+                drag = .draw
+            }
+        } else if annotations.isEmpty, !wasEditing, mayStartSelection() {
+            selection = nil
+            drag = .select(p)
+        }
+        refresh()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let p = location(event)
+        switch drag {
+        case .select(let anchor):
+            selection = CGRect(from: anchor, to: p)
+        case .move(let from, let original):
+            selection = CGRect(
+                x: min(max(original.minX + p.x - from.x, 0), bounds.width - original.width),
+                y: min(max(original.minY + p.y - from.y, 0), bounds.height - original.height),
+                width: original.width, height: original.height)
+        case .resize(let handle, let r):
+            let spot = Self.handleSpots[handle]
+            selection = CGRect(
+                from: CGPoint(x: spot.x == 0 ? p.x : r.minX, y: spot.y == 0 ? p.y : r.minY),
+                to: CGPoint(x: spot.x == 1 ? p.x : r.maxX, y: spot.y == 1 ? p.y : r.maxY))
+        case .draw:
+            if draft?.tool == .pen || draft?.tool == .highlighter {
+                draft?.points.append(p)
+            } else if let first = draft?.points.first {
+                draft?.points = [first, p]
+            }
+        case nil:
+            return
+        }
+        refresh()
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if let draft, draft.points.count > 1 { annotations.append(draft) }
+        draft = nil
+        drag = nil
+        if let s = selection, s.width < 3 || s.height < 3 { selection = nil }
+        refresh()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let p = location(event)
+        if !toolbar.isHidden, toolbar.frame.contains(p) {
+            NSCursor.arrow.set()
+        } else if let handle = handle(at: p) {
+            let positions: [NSCursor.FrameResizePosition] =
+                [.topLeft, .top, .topRight, .left, .right, .bottomLeft, .bottom, .bottomRight]
+            NSCursor.frameResize(position: positions[handle], directions: .all).set()
+        } else if let selection, selection.contains(p), state.tool == nil {
+            NSCursor.openHand.set()
+        } else if let selection, selection.contains(p), state.tool == .text {
+            NSCursor.iBeam.set()
+        } else {
+            NSCursor.crosshair.set()
+        }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func add(_ title: String, _ action: Selector, _ key: String, enabled: Bool = true) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+            item.target = self
+            item.isEnabled = enabled
+        }
+        add("Copy", #selector(copyImage), "c", enabled: selection != nil)
+        add("Save…", #selector(saveImage), "s", enabled: selection != nil)
+        menu.addItem(.separator())
+        add("Undo", #selector(undo), "z", enabled: !annotations.isEmpty || editor != nil)
+        add("Select Entire Screen", #selector(selectEverything), "a", enabled: annotations.isEmpty)
+        menu.addItem(.separator())
+        add("Cancel", #selector(cancel), "\u{1b}")
+        menu.items.last?.keyEquivalentModifierMask = []
+        return menu
+    }
+
+    // MARK: Keyboard
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 53 { onClose() } else { super.keyDown(with: event) }
+    }
+
+    /// The app has no menu bar of its own, so the usual ⌘ shortcuts are handled here.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard flags == .command else { return super.performKeyEquivalent(with: event) }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "c":
+            if let editor, editor.selectedRange().length > 0 { editor.copy(nil) } else { copyImage() }
+        case "s": saveImage()
+        case "z": undo()
+        case "a":
+            if let editor { editor.selectAll(nil) } else if annotations.isEmpty { selectEverything() }
+        case "v": editor?.pasteAsPlainText(nil)
+        case "x": editor?.cut(nil)
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+
+    // MARK: Actions
+
+    @objc private func cancel() { onClose() }
+
+    @objc func selectEverything() {
+        guard mayStartSelection() else { return }
+        select(bounds)
+    }
+
+    /// While typing, this drops the text being typed; otherwise the last mark.
+    @objc func undo() {
+        if editor != nil {
+            removeEditor()
+        } else {
+            _ = annotations.popLast()
+        }
+        refresh()
+    }
+
+    @objc func copyImage() {
+        guard let rep = render() else { return }
+        let item = NSPasteboardItem()
+        if let png = rep.representation(using: .png, properties: [:]) { item.setData(png, forType: .png) }
+        if let tiff = rep.tiffRepresentation { item.setData(tiff, forType: .tiff) }
+        NSPasteboard.general.clearContents()
+        guard NSPasteboard.general.writeObjects([item]) else { return NSSound.beep() }
+        onClose()
+    }
+
+    @objc func saveImage() {
+        if let rep = render() { onSave(rep) }
+    }
+
+    private func toolChanged() {
+        if state.tool != .text { commitText() }
+        if let editor {
+            let attributes = Annotation.textAttributes(color: state.color, width: state.width)
+            editor.font = attributes[.font] as? NSFont
+            editor.textColor = state.color
+            editor.insertionPointColor = state.color
+        }
+        refresh()
+    }
+
+    // MARK: Text
+
+    func beginText(at p: CGPoint) {
+        let editor = TextEditor(frame: CGRect(x: p.x, y: p.y, width: 10, height: 10))
+        editor.isRichText = false
+        editor.drawsBackground = false
+        editor.textContainerInset = .zero
+        editor.textContainer?.lineFragmentPadding = 0
+        editor.textContainer?.widthTracksTextView = false
+        editor.textContainer?.size = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        editor.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        editor.isHorizontallyResizable = true
+        editor.isVerticallyResizable = true
+        editor.delegate = self
+        self.editor = editor
+        addSubview(editor, positioned: .below, relativeTo: toolbar)
+        toolChanged()
+        window?.makeFirstResponder(editor)
+    }
+
+    /// Turns whatever is being typed into a mark on the image.
+    func commitText() {
+        guard let editor else { return }
+        if !editor.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            annotations.append(Annotation(
+                tool: .text, color: editor.textColor ?? state.color, width: state.width,
+                points: [editor.frame.origin], text: editor.string))
+        }
+        removeEditor()
+        refresh()
+    }
+
+    private func removeEditor() {
+        editor?.removeFromSuperview()
+        editor = nil
+        window?.makeFirstResponder(self)
+    }
+
+    func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(cancelOperation(_:)) else { return false }
+        commitText()
+        return true
+    }
+
+    // MARK: Drawing
+
+    private func refresh() {
+        needsDisplay = true
+        guard let s = selection, drag == nil else {
+            toolbar.isHidden = true
+            return
+        }
+        let size = toolbar.fittingSize
+        var y = s.maxY + 10
+        if y + size.height > bounds.height - 8 { y = s.minY - size.height - 10 }
+        if y < 8 { y = s.maxY - size.height - 10 }
+        toolbar.frame = CGRect(
+            x: max(8, min(s.maxX - size.width, bounds.width - size.width - 8)), y: y,
+            width: size.width, height: size.height)
+        toolbar.isHidden = false
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let shade = NSBezierPath(rect: bounds)
+        if let selection { shade.appendRect(selection) }
+        shade.windingRule = .evenOdd
+        NSColor.black.withAlphaComponent(0.45).setFill()
+        shade.fill()
+        guard let selection else { return }
+
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: selection).addClip()
+        annotations.forEach { $0.draw() }
+        draft?.draw()
+        NSGraphicsContext.restoreGraphicsState()
+
+        NSColor.white.setStroke()
+        NSBezierPath(rect: selection.insetBy(dx: -0.5, dy: -0.5)).stroke()
+        for c in handleCenters(selection) {
+            let dot = NSBezierPath(ovalIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8))
+            NSColor.white.setFill()
+            dot.fill()
+            NSColor.controlAccentColor.setStroke()
+            dot.stroke()
+        }
+
+        let px = pixelRect(selection)
+        let label = "\(Int(px.width)) × \(Int(px.height))" as NSString
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.white,
+        ]
+        let size = label.size(withAttributes: attributes)
+        let box = CGRect(
+            x: selection.minX, y: selection.minY < 30 ? selection.minY + 8 : selection.minY - size.height - 14,
+            width: size.width + 12, height: size.height + 6)
+        NSColor.black.withAlphaComponent(0.75).setFill()
+        NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
+        label.draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attributes)
+    }
+
+    // MARK: Output
+
+    private func pixelRect(_ r: CGRect) -> CGRect {
+        let scale = CGFloat(image.width) / bounds.width
+        return CGRect(x: r.minX * scale, y: r.minY * scale, width: r.width * scale, height: r.height * scale)
+            .integral.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    }
+
+    /// The selected area at full resolution with every mark drawn on it.
+    func render() -> NSBitmapImageRep? {
+        commitText()
+        guard let selection else { return nil }
+        let px = pixelRect(selection)
+        let scale = CGFloat(image.width) / bounds.width
+        func context(_ space: CGColorSpace) -> CGContext? {
+            CGContext(data: nil, width: Int(px.width), height: Int(px.height), bitsPerComponent: 8, bytesPerRow: 0,
+                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        }
+        guard let crop = image.cropping(to: px),
+              let ctx = image.colorSpace.flatMap(context) ?? context(CGColorSpace(name: CGColorSpace.sRGB)!)
+        else { return nil }
+        ctx.draw(crop, in: CGRect(origin: .zero, size: px.size))
+        ctx.translateBy(x: -px.minX, y: px.height + px.minY)
+        ctx.scaleBy(x: scale, y: -scale)
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        annotations.forEach { $0.draw() }
+        NSGraphicsContext.restoreGraphicsState()
+
+        guard let result = ctx.makeImage() else { return nil }
+        let rep = NSBitmapImageRep(cgImage: result)
+        rep.size = CGSize(width: px.width / scale, height: px.height / scale)
+        return rep
+    }
+}
+
+/// Right-clicking while typing should offer to copy the image, not the text.
+private final class TextEditor: NSTextView {
+    override func menu(for event: NSEvent) -> NSMenu? { superview?.menu(for: event) }
+}
