@@ -93,7 +93,7 @@ html:not([data-os]) .os-switch { display: none; }
 .stage { position: relative; max-width: 1360px; margin-inline: auto; user-select: none; -webkit-user-select: none; font-family: -apple-system, system-ui, sans-serif; }
 .stage canvas { display: block; width: 100%; height: 600px; border-radius: 10px; }
 .tools {
-  position: absolute; z-index: 2;
+  position: absolute; z-index: 3;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   width: 42px; padding: 5px;
   background: #212121; border: 1px solid #484848; border-radius: 12px;
@@ -109,13 +109,13 @@ html:not([data-os]) .os-switch { display: none; }
 .tools svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tools hr { width: 22px; margin: 3px 0; border: 0; border-top: 1px solid #484848; }
 .tools :focus-visible { outline-color: #8fbcff; outline-offset: 0; }
+.actions { z-index: 2; flex-direction: row; width: auto; }
 .swatch { width: 17px; height: 17px; border-radius: 50%; box-shadow: inset 0 0 0 1px #ffffff80; }
 .dot { border-radius: 50%; background: #fff; }
-.picker { position: absolute; left: 46px; display: flex; gap: 2px; padding: 5px; background: #212121; border: 1px solid #484848; border-radius: 12px; }
-.picker.flip { left: auto; right: 46px; }
+.picker { position: absolute; display: flex; gap: 2px; padding: 5px; background: #212121; border: 1px solid #484848; border-radius: 12px; }
 .type-here { position: absolute; z-index: 1; padding: 0; border: 0; outline: 1px dashed #1f6fe5; background: none; font-family: inherit; font-weight: 600; line-height: 1.2; }
 .type-here:focus-visible { outline: 1px dashed #1f6fe5; outline-offset: 3px; }
-.context-menu { position: absolute; z-index: 3; width: 216px; padding: 5px; background: #ececec; border: 1px solid #bbb; border-radius: 8px; box-shadow: 0 8px 24px #0003; font-size: 14px; }
+.context-menu { position: absolute; z-index: 4; width: 216px; padding: 5px; background: #ececec; border: 1px solid #bbb; border-radius: 8px; box-shadow: 0 8px 24px #0003; font-size: 14px; }
 .context-menu button { display: flex; justify-content: space-between; width: 100%; padding: 5px 10px; font: inherit; color: inherit; background: none; border: 0; border-radius: 5px; text-align: start; }
 .context-menu button:is(:hover, :focus-visible):not(:disabled) { color: #fff; background: #1f6fe5; outline: 0; }
 .context-menu button:disabled { color: #8a8a8a; }

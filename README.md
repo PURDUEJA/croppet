@@ -4,7 +4,7 @@ A small screenshot tool for Mac and Windows that lives in the menu bar or beside
 
 Try it in your browser: https://purdueja.github.io/croppet/
 
-![Marking up a selected area, with the toolbar on the right and the colour picker open](docs/markup.png)
+![Marking up a selected area, with the tools on the right, undo, save, copy and close below, and the colour picker open](docs/markup.png)
 
 ## What it does
 

@@ -44,7 +44,7 @@ switches.forEach((box, i) => {
 });
 
 // MARK: Practice screenshot
-const stage = $('stage'), canvas = $('screen'), ctx = canvas.getContext('2d'), tools = $('tools'), menu = $('context-menu');
+const stage = $('stage'), canvas = $('screen'), ctx = canvas.getContext('2d'), tools = $('tools'), actions = $('actions'), menu = $('context-menu');
 const sheet = document.createElement('canvas');
 const SCALE = 2;
 const touch = matchMedia('(pointer: coarse)').matches;
@@ -118,7 +118,53 @@ function drawMark(c, { tool, color, size, points, text }) {
   c.restore();
 }
 
+// MARK: Layout, as in Canvas.swift
+const GAP = 10, SPACE = 6, EDGE = 8;
+const hits = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const fits = (r, edge) => r.x >= edge && r.y >= edge && r.x + r.w <= W - edge && r.y + r.h <= H - edge;
+
+// The actions run left from the area's bottom right corner and the tools run up from it.
+// Both move to stay on the picture and clear of each other. Returns where they are.
+function placeBars() {
+  tools.hidden = actions.hidden = !sel || (!!drag && W >= 700);
+  if (tools.hidden || W < 700) return [];
+  const right = sel.x + sel.w, bottom = sel.y + sel.h;
+  const row = { x: 0, y: bottom + GAP, w: actions.offsetWidth, h: actions.offsetHeight };
+  let end = right;
+  if (row.y + row.h > H - EDGE) row.y = sel.y - GAP - row.h;
+  if (row.y < EDGE) { row.y = bottom - GAP - row.h; end -= GAP; }
+  row.x = Math.max(EDGE, Math.min(end, W - EDGE) - row.w);
+  const pick = places => places.find(p => fits(p, EDGE) && !hits(p, row)) ?? places[0];
+
+  const w = tools.offsetWidth, h = tools.offsetHeight;
+  let x = right + GAP, base = bottom;
+  if (x + w > W - EDGE) x = sel.x - GAP - w;
+  if (x < EDGE) { x = right - GAP - w; base -= GAP; }
+  const y = clamp(base - h, EDGE, Math.max(EDGE, H - h - EDGE));
+  const column = pick([[x, y], [row.x + row.w + SPACE, y], [x, row.y - SPACE - h], [row.x - SPACE - w, y]].map(([x, y]) => ({ x, y, w, h })));
+  for (const [bar, spot] of [[actions, row], [tools, column]]) Object.assign(bar.style, { left: spot.x + 'px', top: spot.y + 'px' });
+
+  const picker = tools.querySelector('.picker');
+  if (picker) {
+    // Level with its button, to the right if there is room. Its offsets count from inside the column's 1px border.
+    const pw = picker.offsetWidth, ph = picker.offsetHeight, opener = picker.previousElementSibling;
+    const level = column.y + 1 + opener.offsetTop + (opener.offsetHeight - ph) / 2;
+    const side = column.x + w + SPACE + pw <= W - EDGE ? column.x + w + SPACE : column.x - SPACE - pw;
+    const spot = pick([level, row.y - SPACE - ph, row.y + row.h + SPACE].map(y => ({ x: side, y, w: pw, h: ph })));
+    Object.assign(picker.style, { left: spot.x - column.x - 1 + 'px', top: spot.y - column.y - 1 + 'px' });
+  }
+  return [column, row];
+}
+
+// Above the area; else inside it; else beside whichever bar is in the way.
+function labelSpot(w, bars) {
+  const above = { x: sel.x, y: sel.y - 27, w, h: 20 }, within = { ...above, y: sel.y + 8 };
+  const beside = bars.flatMap(b => [b.x + b.w + 8, b.x - 8 - w].map(x => ({ ...within, x })));
+  return [above, within, ...beside].find(p => fits(p, 0) && !bars.some(b => hits(p, b))) ?? within;
+}
+
 function draw() {
+  const bars = placeBars();
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   ctx.drawImage(sheet, 0, 0, W, H);
   ctx.fillStyle = 'rgb(0 0 0 / .45)';
@@ -139,22 +185,12 @@ function draw() {
     }
     const label = `${Math.round(sel.w * SCALE)} × ${Math.round(sel.h * SCALE)}`;
     ctx.font = `500 11px ${FONT}`;
-    const y = sel.y < 30 ? sel.y + 8 : sel.y - 27, width = ctx.measureText(label).width + 12;
-    ctx.fillStyle = 'rgb(0 0 0 / .75)'; ctx.beginPath(); ctx.roundRect(sel.x, y, width, 20, 5); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(label, sel.x + 6, y + 10.5);
+    const at = labelSpot(ctx.measureText(label).width + 12, bars);
+    ctx.fillStyle = 'rgb(0 0 0 / .75)'; ctx.beginPath(); ctx.roundRect(at.x, at.y, at.w, at.h, 5); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(label, at.x + 6, at.y + 10.5);
   }
   // On touch screens the page keeps scrolling until a drawing tool is chosen.
   canvas.style.touchAction = tool || !sel ? 'none' : 'pan-y';
-  tools.hidden = !sel || (!!drag && W >= 700);
-  if (sel && W >= 700) {
-    let x = sel.x + sel.w + 10;
-    if (x + 42 > W - 8) x = sel.x - 52;
-    if (x < 8) x = sel.x + sel.w - 52;
-    const row = tools.querySelector('.picker');
-    row?.classList.toggle('flip', x + 46 + row.offsetWidth > W - 8);
-    tools.style.left = x + 'px';
-    tools.style.top = clamp(sel.y, 8, Math.max(8, H - tools.offsetHeight - 8)) + 'px';
-  }
 }
 
 function hint() {
@@ -191,14 +227,14 @@ function buildTools(focus) {
   tools.replaceChildren(
     button('Move selection', icon('M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3'), pick(null), { 'aria-pressed': tool === null }),
     ...Object.entries(TOOLS).map(([id, [name, d]]) => button(name, icon(d), pick(id), { 'aria-pressed': tool === id })),
-    el('hr'), ...opener('Color', 'color', swatch(COLORS[color])), ...opener('Size', 'size', dot(SIZES[size])), el('hr'),
+    el('hr'), ...opener('Color', 'color', swatch(COLORS[color])), ...opener('Size', 'size', dot(SIZES[size])),
+  );
+  actions.replaceChildren(
     button('Undo', icon('M8 4 3 9l5 5M4 9h10a6 5.5 0 0 1 0 11h-3'), undo),
     button('Save', icon('M8 8H5v13h14V8h-3M12 2v13M8 11l4 4 4-4'), save),
     button('Copy', icon('M9 3h7l4 4v10H9zM15 3v5h5M9 7H4v14h11v-4'), copy),
     button('Cancel', icon('M5 5l14 14M19 5 5 19'), cancel),
   );
-  const row = tools.querySelector('.picker');
-  if (row && W >= 700) row.style.top = row.previousElementSibling.offsetTop - 6 + 'px';
   if (focus) tools.querySelector(`:scope > [aria-label="${focus}"]`)?.focus({ preventScroll: true });
 }
 
@@ -376,7 +412,7 @@ stage.onkeydown = e => {
 
 function start() {
   const narrow = W < 700, left = narrow ? 16 : Math.max(120, W * .13);
-  sel = narrow ? { x: left, y: 36, w: W - 32, h: H - 64 } : { x: left, y: 66, w: W - left * 2, h: H - 120 };
+  sel = narrow ? { x: left, y: 36, w: W - 32, h: H - 64 } : { x: left, y: 66, w: W - left * 2, h: H - 128 };
   draw();
 }
 function layout() {
