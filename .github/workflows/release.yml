@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0  # The release notes are written from the commits since the last version.
       - run: scripts/test.sh
       - run: scripts/build.sh --dmg
       - name: Check the tag matches the app's version
@@ -27,7 +28,8 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: build/Croppet.dmg
-      - run: gh release create "$GITHUB_REF_NAME" build/Croppet.dmg --draft --verify-tag --generate-notes
+      - run: scripts/release-notes.sh "$GITHUB_REF_NAME" > build/notes.md
+      - run: gh release create "$GITHUB_REF_NAME" build/Croppet.dmg --draft --verify-tag --notes-file build/notes.md
         env:
           GH_TOKEN: ${{ github.token }}
 

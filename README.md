@@ -127,7 +127,7 @@ scripts/test.sh
 powershell -ExecutionPolicy Bypass -File windows\test.ps1
 ```
 
-To publish a version, set `VERSION` in `scripts/build.sh`, which both apps use, commit, then push a matching tag such as `v1.2.3`. GitHub tests, builds and releases both.
+To publish a version, set `VERSION` in `scripts/build.sh`, which both apps use, commit, then push a matching tag such as `v1.2.3`. GitHub tests, builds and releases both. The release notes list the `feat` and `fix` commits since the last version, so word those for the people who use the app.
 
 On a Mac, `scripts/install.sh --keep-permission` signs the app so that the Screen Recording permission survives rebuilds. Use it only on your own development Mac: another app there could claim the same name and use that permission.
 
