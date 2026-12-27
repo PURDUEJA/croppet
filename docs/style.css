@@ -163,16 +163,6 @@ main > :is(section, .hero) > * { min-width: 0; }
 .private dl { display: grid; grid-template-columns: 1fr 1fr; gap: 1.8rem var(--space); margin: clamp(2.5rem, 5vw, 5rem) 0 0 auto; max-width: 68rem; }
 dt { font-weight: 640; }
 
-/* Compare */
-.compare { padding-top: 0; }
-table { width: 100%; border-collapse: collapse; text-align: start; }
-th, td { padding: 1rem 1.5rem 1rem 0; text-align: start; vertical-align: top; width: 38%; }
-tbody th, thead td { width: 24%; font-weight: 500; }
-thead th { font-size: 1.25em; font-weight: 600; }
-tbody tr { border-top: 1px solid #d5dbe1; }
-.compare .intro { align-items: start; }
-.source { margin-top: 1.2rem; font-size: 1rem; color: #4b5666; }
-
 /* Install */
 .install { display: grid; grid-template-columns: 1fr 1.4fr; gap: clamp(2rem, 4vw, 4rem) var(--space); color: #fff; background: var(--ink); }
 .install-text p { margin-block: 1.3rem 1.5rem; }
@@ -215,10 +205,6 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .7
   .tools hr { display: none; }
   .picker { position: static; flex-basis: 100%; justify-content: center; order: 9; border: 0; border-top: 1px solid #484848; border-radius: 0; }
   .keys-note { display: none; }
-  thead tr, tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem 1.2rem; padding-block: .9rem; }
-  thead td { display: none; }
-  th, td, tbody th { width: auto; padding: 0; }
-  tbody th { grid-column: 1 / -1; font-weight: 640; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 .whole { white-space: nowrap; }
