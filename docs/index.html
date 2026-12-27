@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Free screenshot tool for Mac, open source | Croppet</title>
-<meta name="description" content="Croppet is a free, open source screenshot tool for Mac. Press a shortcut, select part of the screen, add arrows, boxes and text, then copy. For Apple silicon.">
+<title>Free screenshot tool for Mac and Windows | Croppet</title>
+<meta name="description" content="Croppet is a free, open source screenshot tool for Mac and Windows. Press a shortcut, select part of the screen, add arrows, boxes and text, then copy.">
 <link rel="canonical" href="https://purdueja.github.io/croppet/">
 <meta name="theme-color" content="#f5d15c">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Croppet">
-<meta property="og:title" content="Croppet, a free screenshot tool for Mac">
-<meta property="og:description" content="Select part of the screen, draw on it and copy. Open source, and it lives in the menu bar.">
+<meta property="og:title" content="Croppet, a free screenshot tool for Mac and Windows">
+<meta property="og:description" content="Select part of the screen, draw on it and copy. Open source, for Mac and Windows.">
 <meta property="og:url" content="https://purdueja.github.io/croppet/">
 <meta property="og:image" content="https://purdueja.github.io/croppet/share.png">
 <meta property="og:image:width" content="1200">
@@ -21,22 +21,22 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script>document.documentElement.dataset.os = /Windows/.test(navigator.userAgent) ? 'windows' : 'mac';</script>
 <script src="demo.js" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Croppet",
-  "description": "A free, open source screenshot tool for Mac that lives in the menu bar. Select part of the screen, mark it up and copy it.",
+  "description": "A free, open source screenshot tool for Mac and Windows. Select part of the screen, mark it up and copy it.",
   "url": "https://purdueja.github.io/croppet/",
   "image": "https://purdueja.github.io/croppet/icon.png",
-  "screenshot": "https://purdueja.github.io/croppet/markup.png",
+  "screenshot": ["https://purdueja.github.io/croppet/markup.png", "https://purdueja.github.io/croppet/markup-windows.png"],
   "applicationCategory": "UtilitiesApplication",
-  "operatingSystem": "macOS 14 or later",
-  "processorRequirements": "Apple silicon",
-  "softwareVersion": "0.3.0",
+  "operatingSystem": "macOS 14 or later, Windows 10, Windows 11",
+  "softwareVersion": "0.4.0",
   "license": "https://github.com/PURDUEJA/croppet/blob/main/LICENSE",
-  "downloadUrl": "https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.dmg",
+  "downloadUrl": ["https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.dmg", "https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.msi"],
   "sameAs": "https://github.com/PURDUEJA/croppet",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
@@ -55,13 +55,20 @@
       <a href="#questions">Questions</a>
     </nav>
   </header>
-  <h1>A free screenshot tool for Mac</h1>
+  <h1>A free screenshot tool for Mac and Windows</h1>
   <div class="offer">
-    <p>Select part of the screen, draw on it and copy. Croppet is open source and lives in your menu bar.</p>
-    <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.dmg">Download for Mac</a>
-    <p class="limit">For Apple silicon Macs with macOS 14 or later. macOS blocks it the first time, so <a href="#install">follow the install steps</a>.</p>
+    <p>Select part of the screen, draw on it and copy. Croppet is open source and stays out of your way until you need it.</p>
+    <div class="downloads">
+      <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.dmg">Download for Mac</a>
+      <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.msi">Download for Windows</a>
+    </div>
+    <p class="limit">For Windows 10 and 11, and Apple silicon Macs with macOS 14 or later. Your computer warns you the first time, so <a href="#install">follow the install steps</a>.</p>
   </div>
-  <img class="work" src="markup.png" width="1920" height="1200" fetchpriority="high" alt="Croppet on a Mac: a selected area with a highlighted title, a red box, an arrow and the words Best week yet, with the toolbar on the right">
+  <div class="work">
+    <img data-for="mac" src="markup.png" width="1920" height="1200" fetchpriority="high" alt="Croppet on a Mac: a selected area with a highlighted title, a red box, an arrow and the words Best week yet, with the toolbar on the right">
+    <img data-for="windows" src="markup-windows.png" width="1920" height="1200" loading="lazy" alt="Croppet on Windows: a selected area with a highlighted title, a red box, an arrow and the words Best week yet, with the toolbar on the right">
+    <div class="os-switch" data-switch="Picture"></div>
+  </div>
 </div>
 
 <section class="try" id="try" aria-labelledby="try-h">
@@ -80,15 +87,19 @@
 </section>
 
 <section class="shortcut" aria-labelledby="shortcut-h">
-  <div class="caps" role="img" aria-label="Shift, Command, 9"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>9</kbd></div>
+  <div>
+    <div class="caps" data-for="mac" role="img" aria-label="Shift, Command, 9"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>9</kbd></div>
+    <div class="caps named" data-for="windows" role="img" aria-label="Control, Shift, 9"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>9</kbd></div>
+    <div class="os-switch" data-switch="Shortcut"></div>
+  </div>
   <div class="shortcut-text">
     <h2 id="shortcut-h">One shortcut starts it</h2>
-    <p>Press Shift, Command and 9 in any app, then drag over what you want. You can change every shortcut here except Esc.</p>
+    <p>Press <span data-for="mac">Shift, Command and 9</span><span data-for="windows">Ctrl, Shift and 9</span> in any app, then drag over what you want. You can change every shortcut here except Esc.</p>
     <dl class="keys">
-      <div><dt><kbd>⌘C</kbd></dt><dd>Copy the image and close</dd></div>
-      <div><dt><kbd>⌘S</kbd></dt><dd>Save it as a PNG</dd></div>
-      <div><dt><kbd>⌘Z</kbd></dt><dd>Undo the last mark</dd></div>
-      <div><dt><kbd>⌘A</kbd></dt><dd>Select the whole screen</dd></div>
+      <div><dt><kbd data-for="mac">⌘C</kbd><kbd data-for="windows">Ctrl+C</kbd></dt><dd>Copy the image and close</dd></div>
+      <div><dt><kbd data-for="mac">⌘S</kbd><kbd data-for="windows">Ctrl+S</kbd></dt><dd>Save it as a PNG</dd></div>
+      <div><dt><kbd data-for="mac">⌘Z</kbd><kbd data-for="windows">Ctrl+Z</kbd></dt><dd>Undo the last mark</dd></div>
+      <div><dt><kbd data-for="mac">⌘A</kbd><kbd data-for="windows">Ctrl+A</kbd></dt><dd>Select the whole screen</dd></div>
       <div><dt><kbd>Esc</kbd></dt><dd>Finish typing, or cancel</dd></div>
     </dl>
   </div>
@@ -115,41 +126,61 @@
 
 <section class="menubar" aria-labelledby="menubar-h">
   <div>
-    <h2 id="menubar-h">It stays out of your Dock</h2>
-    <p>Croppet has no Dock icon and no main window. Click the square corner brackets in the menu bar to capture, change your shortcuts or open it at login.</p>
+    <h2 id="menubar-h">It keeps out of sight</h2>
+    <p data-for="mac">Croppet has no Dock icon and no main window. Click the square corner brackets in the menu bar to capture, change your shortcuts or open it at login.</p>
+    <p data-for="windows">Croppet has no taskbar button and no main window. Click the square corner brackets beside the clock to capture, change your shortcuts or open it at login.</p>
+    <div class="os-switch" data-switch="Menu"></div>
   </div>
-  <img src="dropdown.png" width="560" height="652" loading="lazy" alt="The Croppet menu: Capture Area, a list of five shortcuts with their keys, Open at login, and Quit Croppet">
+  <img data-for="mac" src="dropdown.png" width="560" height="652" loading="lazy" alt="The Croppet menu on a Mac: Capture Area, a list of five shortcuts with their keys, Open at login, and Quit Croppet">
+  <img data-for="windows" src="dropdown-windows.png" width="560" height="654" loading="lazy" alt="The Croppet menu on Windows: Capture Area, a list of five shortcuts with their keys, Open at login, and Quit Croppet">
 </section>
 
 <section class="private" aria-labelledby="private-h">
-  <h2 id="private-h">Your screenshots stay on your Mac</h2>
+  <h2 id="private-h">Your screenshots stay on your computer</h2>
   <dl>
     <div><dt>Internet</dt><dd>Croppet makes no network connections. There is no account and no upload.</dd></div>
-    <div><dt>Permission</dt><dd>It asks only for Screen Recording, which macOS requires before an app can take a picture of the screen.</dd></div>
-    <div><dt>Images</dt><dd>They go to your clipboard, or to a file when you choose Save.</dd></div>
-    <div><dt>Code</dt><dd>All of it is <a href="https://github.com/PURDUEJA/croppet/tree/main/Sources/Croppet">on GitHub to read</a>, under the MIT license.</dd></div>
+    <div><dt>Permission</dt><dd>On a Mac it asks only for Screen Recording, which macOS requires before an app can take a picture of the screen. On Windows it needs no permission.</dd></div>
+    <div><dt>Images</dt><dd>They go to your clipboard, or to a file when you choose Save. On Windows, copied screenshots are kept out of clipboard sync.</dd></div>
+    <div><dt>Code</dt><dd>All of it is on GitHub to read, for <a href="https://github.com/PURDUEJA/croppet/tree/main/Sources/Croppet">Mac</a> and <a href="https://github.com/PURDUEJA/croppet/tree/main/windows/Croppet">Windows</a>, under the MIT license.</dd></div>
   </dl>
 </section>
 
 <section class="install" id="install" aria-labelledby="install-h">
   <div class="install-text">
     <h2 id="install-h">Install Croppet</h2>
-    <p>Download the app and drag it to Applications. You allow it once for each version.</p>
-    <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.dmg">Download for Mac</a>
+    <div class="os-switch" data-switch="Install steps"></div>
+    <div data-for="mac">
+      <p>Download the app and drag it to Applications. You allow it once for each version.</p>
+      <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.dmg">Download for Mac</a>
+    </div>
+    <div data-for="windows">
+      <p>Download the installer and open it. It needs no administrator rights. You allow it once for each version.</p>
+      <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.msi">Download for Windows</a>
+    </div>
   </div>
-  <ol>
+  <ol data-for="mac">
     <li><h3>1. Move it</h3><p>Open Croppet.dmg and drag Croppet to Applications.</p></li>
     <li><h3>2. Open it</h3><p>Open Croppet from Applications. macOS says it can’t check the app. Choose Done.</p></li>
     <li><h3>3. Allow it</h3><p>In System Settings, go to Privacy &amp; Security, scroll down and choose Open Anyway next to Croppet.</p></li>
     <li><h3>4. Let it capture</h3><p>Capture once, then turn Croppet on under Privacy &amp; Security, Screen &amp; System Audio Recording. Quit and reopen it.</p></li>
   </ol>
+  <ol data-for="windows">
+    <li><h3>1. Open it</h3><p>Open Croppet.msi from your downloads. If your browser warns you about the file, choose to keep it.</p></li>
+    <li><h3>2. Allow it</h3><p>Windows may say it protected your PC. Choose More info, then Run anyway.</p></li>
+    <li><h3>3. Find it</h3><p>Croppet opens beside the clock. Look for square corner brackets, or click the ^ arrow if they are hidden.</p></li>
+    <li><h3>4. Keep it in view</h3><p>Drag the brackets from behind the ^ arrow onto the taskbar if you want to see them all the time.</p></li>
+  </ol>
   <p class="repo"><a href="https://github.com/PURDUEJA/croppet">See Croppet on GitHub</a></p>
   <div class="command">
     <h3>Or build it yourself</h3>
-    <p>This avoids the macOS warning. You need Apple’s command line tools. If you don’t have them, run <code class="whole">xcode-select --install</code> first.</p>
-    <pre tabindex="0" aria-label="Build commands"><code id="commands">git clone https://github.com/PURDUEJA/croppet.git
+    <p data-for="mac">This avoids the macOS warning. You need Apple’s command line tools. If you don’t have them, run <code class="whole">xcode-select --install</code> first.</p>
+    <p data-for="windows">This avoids the Windows warning. You need <a href="https://git-scm.com/downloads/win">Git</a>. The compiler comes with Windows.</p>
+    <pre data-for="mac" tabindex="0" aria-label="Build commands for Mac"><code>git clone https://github.com/PURDUEJA/croppet.git
 cd croppet
 scripts/install.sh</code></pre>
+    <pre data-for="windows" tabindex="0" aria-label="Build commands for Windows"><code>git clone https://github.com/PURDUEJA/croppet.git
+cd croppet
+powershell -ExecutionPolicy Bypass -File windows\install.ps1</code></pre>
     <button class="ts-button" id="copy-commands" type="button">Copy commands</button>
     <span id="copy-status" role="status"></span>
   </div>
@@ -159,11 +190,12 @@ scripts/install.sh</code></pre>
   <h2 id="questions-h">Questions</h2>
   <dl>
     <div><dt>Is Croppet really free?</dt><dd>Yes. It is open source under the MIT license, with nothing to buy inside the app.</dd></div>
-    <div><dt>Will it run on my Mac?</dt><dd>It needs an M1 or later and macOS 14 or later.</dd></div>
-    <div><dt>Does it work on Intel Macs?</dt><dd>Intel Macs are not supported.</dd></div>
-    <div><dt>Can I use ⇧⌘4 for it instead?</dt><dd>Yes. Turn off the macOS shortcut in System Settings under Keyboard, Keyboard Shortcuts, Screenshots. Then click Capture area in the Croppet menu and press ⇧⌘4.</dd></div>
-    <div><dt>Why does macOS block it the first time?</dt><dd>Croppet is not registered with Apple, so Apple has not checked it for malware. GitHub builds each download from the public code and signs a record of it, which you can <a href="https://github.com/PURDUEJA/croppet#check-the-download">check yourself</a>. Building it on your own Mac avoids the warning.</dd></div>
-    <div><dt>Captures stopped after an update. What now?</dt><dd>macOS may no longer recognize the new build. Run <code>tccutil reset ScreenCapture io.github.purdueja.croppet</code>, then capture again and allow it.</dd></div>
+    <div><dt>Will it run on my computer?</dt><dd>On Windows it needs Windows 11, or Windows 10 version 1803 or later. On a Mac it needs an M1 or later and macOS 14 or later. Intel Macs are not supported.</dd></div>
+    <div><dt>Can I use Print Screen for it on Windows?</dt><dd>Yes. In Windows Settings, search for “Print Screen” and turn off the option that opens screen capture. Then click Capture area in the Croppet menu and press Print Screen.</dd></div>
+    <div><dt>Can I use ⇧⌘4 for it on a Mac?</dt><dd>Yes. Turn off the macOS shortcut in System Settings under Keyboard, Keyboard Shortcuts, Screenshots. Then click Capture area in the Croppet menu and press ⇧⌘4.</dd></div>
+    <div><dt>Why does my computer warn me about it?</dt><dd>Croppet is not registered with Apple or Microsoft, so neither has checked it for malware. GitHub builds each download from the public code and signs a record of it, which you can <a href="https://github.com/PURDUEJA/croppet#check-the-download">check yourself</a>. Building it yourself avoids the warning.</dd></div>
+    <div><dt>Windows 11 gives me no way to run it. Why?</dt><dd>Smart App Control may be on. It can block apps that are not registered with Microsoft, and has no setting to allow just one app.</dd></div>
+    <div><dt>Captures stopped after an update on my Mac. What now?</dt><dd>macOS may no longer recognize the new build. Run <code>tccutil reset ScreenCapture io.github.purdueja.croppet</code>, then capture again and allow it.</dd></div>
   </dl>
 </section>
 </main>

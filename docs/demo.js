@@ -1,4 +1,4 @@
-// A browser copy of Croppet's selection, drawing and toolbar. Sizes match Sources/Croppet.
+// The Mac and Windows switches, and a browser copy of Croppet's selection, drawing and toolbar. Sizes match Sources/Croppet.
 const COLORS = { Red: '#ff3b30', Yellow: '#ffcc00', Green: '#34c759', Blue: '#007aff', White: '#ffffff', Black: '#000000' };
 const SIZES = { Thin: 2, Medium: 4, Thick: 8 };
 const FONT = '-apple-system, system-ui, sans-serif';
@@ -20,6 +20,28 @@ const el = (tag, props = {}, ...children) => {
 };
 const swatch = color => { const s = el('span', { className: 'swatch' }); s.style.background = color; return s; };
 const dot = size => { const s = el('span', { className: 'dot' }); s.style.width = s.style.height = size + 3 + 'px'; return s; };
+
+// MARK: Mac or Windows
+// The page starts on the visitor's own system. Every switch changes the whole page.
+const page = document.documentElement;
+const onWindows = () => page.dataset.os === 'windows';
+const switches = document.querySelectorAll('.os-switch');
+switches.forEach((box, i) => {
+  box.setAttribute('role', 'radiogroup');
+  box.setAttribute('aria-label', box.dataset.switch + ' for');
+  for (const [os, name] of [['mac', 'Mac'], ['windows', 'Windows']]) {
+    const input = el('input', { type: 'radio', name: 'os-' + i, value: os, checked: page.dataset.os === os });
+    input.onchange = () => {
+      const before = box.getBoundingClientRect().top;
+      page.dataset.os = os;
+      document.querySelectorAll('.os-switch input').forEach(other => { other.checked = other.value === os; });
+      $('copy-status').textContent = '';
+      // Sections above may have changed height; keep the switch under the pointer.
+      scrollBy({ top: box.getBoundingClientRect().top - before, behavior: 'instant' });
+    };
+    box.append(el('label', {}, input, el('span', { textContent: name })));
+  }
+});
 
 // MARK: Practice screenshot
 const stage = $('stage'), canvas = $('screen'), ctx = canvas.getContext('2d'), tools = $('tools'), menu = $('context-menu');
@@ -304,8 +326,9 @@ canvas.oncontextmenu = e => {
     b.onclick = () => { menu.hidden = true; canvas.focus({ preventScroll: true }); run(); };
     return b;
   };
-  menu.replaceChildren(item('Copy', '⌘C', copy, !sel), item('Save…', '⌘S', save, !sel), el('hr'),
-    item('Undo', '⌘Z', undo, !marks.length && !editor), item('Select Entire Screen', '⌘A', selectAll, marks.length), el('hr'), item('Cancel', 'esc', cancel));
+  const keys = letter => onWindows() ? 'Ctrl+' + letter : '⌘' + letter;
+  menu.replaceChildren(item('Copy', keys('C'), copy, !sel), item('Save…', keys('S'), save, !sel), el('hr'),
+    item('Undo', keys('Z'), undo, !marks.length && !editor), item('Select Entire Screen', keys('A'), selectAll, marks.length), el('hr'), item('Cancel', onWindows() ? 'Esc' : 'esc', cancel));
   menu.hidden = false;
   // A keyboard-opened menu has no pointer position, so place() clamps it into the picture.
   const p = place(e);
@@ -392,11 +415,12 @@ drawArrow(4);
 
 // MARK: Install commands
 $('copy-commands').onclick = async () => {
+  const commands = document.querySelector(`.command pre[data-for=${page.dataset.os}] code`);
   try {
-    await navigator.clipboard.writeText($('commands').textContent);
-    $('copy-status').textContent = 'Copied. Paste into Terminal.';
+    await navigator.clipboard.writeText(commands.textContent);
+    $('copy-status').textContent = `Copied. Paste into ${onWindows() ? 'PowerShell' : 'Terminal'}.`;
   } catch {
-    getSelection().selectAllChildren($('commands'));
-    $('copy-status').textContent = 'Selected. Press ⌘C to copy.';
+    getSelection().selectAllChildren(commands);
+    $('copy-status').textContent = `Selected. Press ${onWindows() ? 'Ctrl+C' : '⌘C'} to copy.`;
   }
 };

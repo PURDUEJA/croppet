@@ -51,6 +51,18 @@ main > :is(section, .hero) > * { min-width: 0; }
 .ts-button:hover { background: #2d435e; }
 .ts-button:active { transform: translateY(1px); }
 
+/* Mac or Windows. Without JavaScript both are shown. */
+[data-os=mac] [data-for=windows], [data-os=windows] [data-for=mac] { display: none; }
+html:not([data-os]) .hero [data-for=windows] { display: none; }
+.os-switch { display: flex; width: fit-content; max-width: 100%; padding: 4px; border-radius: .5em; background: #17202e1f; font-size: 1rem; font-weight: 560; }
+html:not([data-os]) .os-switch { display: none; }
+.os-switch label { position: relative; cursor: pointer; }
+.os-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.os-switch span { display: grid; place-items: center; min-width: min(6.2em, 28vw); min-height: 40px; padding: 0 .6em; border-radius: .3em; }
+.os-switch label:hover span { background: #17202e14; }
+.os-switch :checked + span, .os-switch label:hover :checked + span { color: #fff; background: var(--ink); }
+.os-switch :focus-visible + span { outline: 3px solid #1f6fe5; outline-offset: 2px; }
+
 /* Opening */
 .hero {
   display: grid;
@@ -67,11 +79,13 @@ main > :is(section, .hero) > * { min-width: 0; }
 .menu nav a { padding-block: .6rem; }
 .menu nav a:hover { text-decoration: underline; }
 .home { display: flex; align-items: center; gap: .45rem; font-size: clamp(1.4rem, 1.9vw, 1.8rem); font-weight: 680; }
-.hero h1 { grid-area: title; align-self: end; font-size: clamp(2.6rem, 5.1vw, 6rem); }
+.hero h1 { grid-area: title; align-self: end; font-size: clamp(2.5rem, 4.5vw, 5.4rem); }
 .offer { grid-area: offer; }
-.offer .ts-button { margin-block: 1.5rem 1rem; }
+.downloads { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1.5rem 1rem; }
 .limit { font-size: 1rem; }
-.hero .work { grid-area: work; align-self: center; width: 100%; border-radius: 10px; }
+.hero .work { grid-area: work; align-self: center; }
+.work img { width: 100%; border-radius: 10px; }
+.work .os-switch { margin: 1rem 0 0 auto; }
 
 /* Demo */
 .intro { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem var(--space); align-items: end; margin-bottom: clamp(1.75rem, 3vw, 3rem); }
@@ -116,9 +130,11 @@ main > :is(section, .hero) > * { min-width: 0; }
   font-size: clamp(2.8rem, 7.6vw, 8rem); font-weight: 400; line-height: 1;
   background: #e9edf1; border-radius: 16%; box-shadow: inset 0 -.09em #cbd3db;
 }
+.caps.named kbd { font-size: clamp(1.5rem, 3.7vw, 4rem); }
+.shortcut .os-switch { margin-top: 1.5rem; }
 .shortcut-text > p { margin-block: 1.1rem 2rem; }
 .keys { display: grid; gap: .65rem; }
-.keys div { display: grid; grid-template-columns: 3.6rem 1fr; }
+.keys div { display: grid; grid-template-columns: 4.6rem 1fr; }
 .keys dt { font-weight: 600; }
 
 /* Marks */
@@ -156,6 +172,7 @@ main > :is(section, .hero) > * { min-width: 0; }
 /* Menu bar */
 .menubar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space); align-items: center; background: var(--lemon); }
 .menubar p { margin-top: 1.3rem; max-width: 31em; }
+.menubar .os-switch { margin-top: 1.75rem; }
 .menubar img { justify-self: center; width: min(100%, 380px); }
 
 /* Privacy */
@@ -166,6 +183,10 @@ dt { font-weight: 640; }
 /* Install */
 .install { display: grid; grid-template-columns: 1fr 1.4fr; gap: clamp(2rem, 4vw, 4rem) var(--space); color: #fff; background: var(--ink); }
 .install-text p { margin-block: 1.3rem 1.5rem; }
+.install .os-switch { margin-top: 1.5rem; background: #ffffff1f; }
+.install .os-switch label:hover span { background: #ffffff14; }
+.install .os-switch :checked + span, .install .os-switch label:hover :checked + span { color: var(--ink); background: var(--lemon); }
+.install .os-switch :focus-visible + span { outline-color: #8fbcff; }
 .command { align-self: start; }
 .command pre { margin: 1.25rem 0; padding: 1.5rem; overflow-x: auto; background: #0b111a; border-radius: 10px; font-size: clamp(.9rem, 1.2vw, 1.15rem); line-height: 1.8; }
 code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .92em; overflow-wrap: anywhere; }
@@ -192,7 +213,8 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .7
   .menu, .menu nav { flex-wrap: wrap; }
   .menu { gap: 0 1rem; }
   .menu nav { font-size: 1rem; }
-  .offer .ts-button { display: block; text-align: center; }
+  .downloads .ts-button { flex: 1 1 14rem; text-align: center; }
+  .work .os-switch { margin-inline: auto; }
   .intro, .shortcut, .menubar, .install, .questions { grid-template-columns: minmax(0, 1fr); }
   .private dl, .install ol { grid-template-columns: 1fr; }
   .install ol, .repo { grid-area: auto; }
