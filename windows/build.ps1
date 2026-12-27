@@ -1,5 +1,5 @@
 # Builds build\Croppet.exe with the compiler that comes with Windows. Nothing needs to be installed.
-# Add -Msi to also make build\Croppet.msi, the file people download. -Tests builds build\Tests.exe instead.
+# Add -Msi to also make the file people download, such as build\Croppet-1.2.3-Installer.msi. -Tests builds build\Tests.exe instead.
 param([switch]$Msi, [switch]$Tests)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot

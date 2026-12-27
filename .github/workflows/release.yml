@@ -1,5 +1,6 @@
 # Pushing a tag such as v1.2.3 builds both apps from that exact code and publishes them as one release.
 # The release stays a hidden draft until both downloads are in it.
+# The website links to the files by version, so push the tag first, and main once the release is out.
 name: Release
 on:
   push:
@@ -24,12 +25,17 @@ jobs:
       - run: scripts/build.sh --dmg
       - name: Check the tag matches the app's version
         run: test "v$(defaults read "$PWD/build/Croppet.app/Contents/Info" CFBundleShortVersionString)" = "$GITHUB_REF_NAME"
+      - name: Check the website links to this version
+        run: |
+          for type in msi dmg; do
+            test "$(grep -o "releases/[^\"]*\.$type" docs/index.html | sort -u)" = "releases/download/$GITHUB_REF_NAME/Croppet-${GITHUB_REF_NAME#v}-Installer.$type"
+          done
       # Lets anyone confirm the download was built here from this code: gh attestation verify
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: build/Croppet.dmg
+          subject-path: build/Croppet-*-Installer.dmg
       - run: scripts/release-notes.sh "$GITHUB_REF_NAME" > build/notes.md
-      - run: gh release create "$GITHUB_REF_NAME" build/Croppet.dmg --draft --verify-tag --notes-file build/notes.md
+      - run: gh release create "$GITHUB_REF_NAME" build/Croppet-*-Installer.dmg --draft --verify-tag --notes-file build/notes.md
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -52,8 +58,8 @@ jobs:
       - run: windows\build.ps1 -Msi
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: build/Croppet.msi
-      - run: gh release upload "$env:GITHUB_REF_NAME" build/Croppet.msi
+          subject-path: build/Croppet-*-Installer.msi
+      - run: gh release upload "$env:GITHUB_REF_NAME" (Get-Item build/Croppet-*-Installer.msi).FullName
         env:
           GH_TOKEN: ${{ github.token }}
       - run: gh release edit "$env:GITHUB_REF_NAME" --draft=false

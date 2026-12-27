@@ -1,10 +1,10 @@
-# Packs build\Croppet.exe into build\Croppet.msi, using only parts of Windows. Run by build.ps1 -Msi.
+# Packs build\Croppet.exe into an installer such as build\Croppet-1.2.3-Installer.msi, using only parts of Windows. Run by build.ps1 -Msi.
 # It installs for the current user only, so it never asks for administrator rights.
 param([Parameter(Mandatory)][string]$Version)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $out = Join-Path $root 'build'
-$msi = Join-Path $out 'Croppet.msi'
+$msi = Join-Path $out "Croppet-$Version-Installer.msi"
 $exe = Join-Path $out 'Croppet.exe'
 $files = @(@{ Key = 'App'; Path = $exe; Name = 'Croppet.exe'; Version = "$Version.0" },
            @{ Key = 'License'; Path = "$root\LICENSE"; Name = 'LICENSE'; Version = '' })
@@ -21,7 +21,7 @@ function Invoke-Com($object, [string]$name, [object[]]$arguments, $kind = 'Invok
     [System.__ComObject].InvokeMember($name, $kind, $null, $object, $plain)
 }
 $installer = New-Object -ComObject WindowsInstaller.Installer
-Remove-Item $msi -ErrorAction SilentlyContinue
+Remove-Item "$out\Croppet*.msi" -ErrorAction SilentlyContinue  # Older versions too, so only one is left.
 $createNew = 3
 $db = Invoke-Com $installer 'OpenDatabase' @($msi, $createNew)
 

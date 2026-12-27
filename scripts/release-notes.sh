@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TAG=$1
+NAME=Croppet-${TAG#v}-Installer
 REPO=https://github.com/PURDUEJA/croppet
 PREVIOUS=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
 
@@ -24,7 +25,7 @@ list() {
 
 list feat New
 list 'fix|perf' Fixed
-echo "Download \`Croppet.msi\` for Windows or \`Croppet.dmg\` for Mac. [How to install](https://purdueja.github.io/croppet/#install)"
+echo "Download \`$NAME.msi\` for Windows or \`$NAME.dmg\` for Mac. [How to install](https://purdueja.github.io/croppet/#install)"
 if [[ -n "$PREVIOUS" ]]; then
   echo
   echo "**Full changelog**: $REPO/compare/$PREVIOUS...$TAG"

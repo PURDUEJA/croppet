@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds build/Croppet.app. Add --dmg to also make build/Croppet.dmg, the file people download.
+# Builds build/Croppet.app. Add --dmg to also make the file people download, such as build/Croppet-1.2.3-Installer.dmg.
 # --keep-permission: for development, see below.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 VERSION=0.7.0
 ID=io.github.purdueja.croppet
 APP=build/Croppet.app
+DMG=build/Croppet-$VERSION-Installer.dmg
 
 swift build -c release --scratch-path .build/app
 rm -rf "$APP"
@@ -41,10 +42,10 @@ fi
 "${SIGN[@]}" "$APP"
 
 if [[ " $* " == *" --dmg "* ]]; then
-  rm -rf build/dmg build/Croppet.dmg
+  rm -rf build/dmg build/Croppet*.dmg
   mkdir build/dmg
   cp -R "$APP" build/dmg/
   ln -s /Applications build/dmg/Applications
-  hdiutil create -quiet -volname Croppet -srcfolder build/dmg -format UDZO build/Croppet.dmg
+  hdiutil create -quiet -volname Croppet -srcfolder build/dmg -format UDZO "$DMG"
   rm -rf build/dmg
 fi
