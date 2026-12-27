@@ -1,4 +1,4 @@
-# Pushing a tag such as v0.2.0 builds the app from that exact code and publishes it as a release.
+# Pushing a tag such as v0.3.0 builds the app from that exact code and publishes it as a release.
 name: Release
 on:
   push:
@@ -21,11 +21,11 @@ jobs:
       - run: scripts/test.sh
       - run: scripts/build.sh --dmg
       - name: Check the tag matches the app's version
-        run: test "v$(defaults read "$PWD/build/Marquee.app/Contents/Info" CFBundleShortVersionString)" = "$GITHUB_REF_NAME"
+        run: test "v$(defaults read "$PWD/build/Croppet.app/Contents/Info" CFBundleShortVersionString)" = "$GITHUB_REF_NAME"
       # Lets anyone confirm the download was built here from this code: gh attestation verify
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: build/Marquee.dmg
-      - run: gh release create "$GITHUB_REF_NAME" build/Marquee.dmg --verify-tag --generate-notes
+          subject-path: build/Croppet.dmg
+      - run: gh release create "$GITHUB_REF_NAME" build/Croppet.dmg --verify-tag --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

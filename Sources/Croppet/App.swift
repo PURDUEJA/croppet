@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         _ = hotKey.register(Command.capture.shortcut)  // The dropdown says so if this failed.
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Marquee")
+        statusItem.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Croppet")
         statusItem.button?.target = self
         statusItem.button?.action = #selector(toggleDropdown)
         statusItem.button?.sendAction(on: .leftMouseDown)
@@ -154,8 +154,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let alert = NSAlert()
-        alert.messageText = "Marquee needs Screen Recording permission"
-        alert.informativeText = "Turn on Marquee under Privacy & Security → Screen & System Audio Recording, then quit and reopen it."
+        alert.messageText = "Croppet needs Screen Recording permission"
+        alert.informativeText = "Turn on Croppet under Privacy & Security → Screen & System Audio Recording, then quit and reopen it."
         alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Cancel")
         NSApp.activate()

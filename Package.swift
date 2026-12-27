@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "Marquee",
+    name: "Croppet",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "Marquee"),
-        .testTarget(name: "MarqueeTests", dependencies: ["Marquee"]),
+        .executableTarget(name: "Croppet"),
+        .testTarget(name: "CroppetTests", dependencies: ["Croppet"]),
     ]
 )

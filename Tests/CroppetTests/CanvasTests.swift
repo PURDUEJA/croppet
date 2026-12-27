@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Testing
-@testable import Marquee
+@testable import Croppet
 
 /// Drives the real overlay with synthetic mouse events over a plain white 400×300 "screen" at 2x.
 @MainActor
@@ -202,9 +202,9 @@ struct CanvasTests {
         #expect(undo.keyEquivalentModifierMask == [])
     }
 
-    /// Set MARQUEE_SNAPSHOTS to a folder to redraw the README pictures, using made-up content.
+    /// Set CROPPET_SNAPSHOTS to a folder to redraw the README pictures, using made-up content.
     @Test func snapshots() throws {
-        guard let folder = ProcessInfo.processInfo.environment["MARQUEE_SNAPSHOTS"] else { return }
+        guard let folder = ProcessInfo.processInfo.environment["CROPPET_SNAPSHOTS"] else { return }
         func save(_ view: NSView, over picture: CGImage? = nil, _ name: String) throws {
             view.layoutSubtreeIfNeeded()
             let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))

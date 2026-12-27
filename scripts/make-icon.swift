@@ -42,7 +42,7 @@ func draw(_ pixels: Int) -> Data {
     return rep.representation(using: .png, properties: [:])!
 }
 
-let set = FileManager.default.temporaryDirectory.appending(path: "Marquee-\(getpid()).iconset")
+let set = FileManager.default.temporaryDirectory.appending(path: "Croppet-\(getpid()).iconset")
 try FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
 for size in [16, 32, 128, 256, 512] {
     try draw(size).write(to: set.appending(path: "icon_\(size)x\(size).png"))

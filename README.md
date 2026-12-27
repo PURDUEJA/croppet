@@ -1,8 +1,8 @@
-# Marquee
+# Croppet
 
 A small screenshot tool for macOS that lives in the menu bar. Press a shortcut, drag over part of the screen, mark it up, then right-click and copy.
 
-Try it in your browser: https://purdueja.github.io/marquee/
+Try it in your browser: https://purdueja.github.io/croppet/
 
 ![Marking up a selected area, with the toolbar on the right and the colour picker open](docs/markup.png)
 
@@ -20,21 +20,21 @@ Try it in your browser: https://purdueja.github.io/marquee/
 
 ## Install
 
-1. Download `Marquee.dmg` from the [latest release](https://github.com/PURDUEJA/marquee/releases/latest).
-2. Open it and drag Marquee to Applications.
-3. Open Marquee from Applications. macOS blocks it the first time, because the app is not registered with Apple. Choose Done.
-4. Go to System Settings → Privacy & Security, scroll down and choose Open Anyway next to Marquee. You only do this once per version.
+1. Download `Croppet.dmg` from the [latest release](https://github.com/PURDUEJA/croppet/releases/latest).
+2. Open it and drag Croppet to Applications.
+3. Open Croppet from Applications. macOS blocks it the first time, because the app is not registered with Apple. Choose Done.
+4. Go to System Settings → Privacy & Security, scroll down and choose Open Anyway next to Croppet. You only do this once per version.
 
 Look for the square corner brackets in the menu bar.
 
-The first time you capture, macOS asks for Screen Recording permission. Turn Marquee on in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen it.
+The first time you capture, macOS asks for Screen Recording permission. Turn Croppet on in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen it.
 
 ### Check the download
 
 Apple has not checked this app for malware, so only download it from this repository. GitHub builds each release from the code here and signs a record of it. With the [GitHub CLI](https://cli.github.com) you can confirm your copy is that build:
 
 ```bash
-gh attestation verify ~/Downloads/Marquee.dmg --repo PURDUEJA/marquee
+gh attestation verify ~/Downloads/Croppet.dmg --repo PURDUEJA/croppet
 ```
 
 ### Build it yourself
@@ -42,8 +42,8 @@ gh attestation verify ~/Downloads/Marquee.dmg --repo PURDUEJA/marquee
 This avoids the macOS warning. You need Apple's command line tools (`xcode-select --install`).
 
 ```bash
-git clone https://github.com/PURDUEJA/marquee.git
-cd marquee
+git clone https://github.com/PURDUEJA/croppet.git
+cd croppet
 scripts/install.sh
 ```
 
@@ -66,28 +66,28 @@ scripts/install.sh
 
 <img src="docs/dropdown.png" width="280" alt="The menu bar dropdown: Capture Area, five shortcuts, Open at login, Quit">
 
-Click the menu bar icon to change shortcuts or open Marquee at login. To change one, click it and press the new keys. Esc always cancels and cannot be changed. If the icon is hidden, open Marquee from Applications to get the same dropdown.
+Click the menu bar icon to change shortcuts or open Croppet at login. To change one, click it and press the new keys. Esc always cancels and cannot be changed. If the icon is hidden, open Croppet from Applications to get the same dropdown.
 
 To use one of macOS's own screenshot shortcuts, such as ⇧⌘4, first turn it off in System Settings → Keyboard → Keyboard Shortcuts → Screenshots.
 
 ## Permissions and privacy
 
-- **Screen Recording** is the only permission Marquee asks for. It is used to take a picture of the screen when you start a capture.
-- Marquee makes no network connections and collects nothing.
+- **Screen Recording** is the only permission Croppet asks for. It is used to take a picture of the screen when you start a capture.
+- Croppet makes no network connections and collects nothing.
 - Images go only to your clipboard, or to a file when you choose Save. The only things it stores are your shortcuts and whether it has already asked for permission.
 
 ## Known limits
 
-- After you update or rebuild Marquee, macOS may stop recognising it and block captures even though the permission looks switched on. Run `tccutil reset ScreenCapture io.github.purdueja.marquee`, then capture again and allow it.
+- After you update or rebuild Croppet, macOS may stop recognising it and block captures even though the permission looks switched on. Run `tccutil reset ScreenCapture io.github.purdueja.croppet`, then capture again and allow it.
 - A selection stays within one screen.
 
 ## Uninstall
 
-Turn off "Open at login" and quit Marquee, move it from Applications to the Trash, then remove its permission and settings:
+Turn off "Open at login" and quit Croppet, move it from Applications to the Trash, then remove its permission and settings:
 
 ```bash
-tccutil reset ScreenCapture io.github.purdueja.marquee
-defaults delete io.github.purdueja.marquee
+tccutil reset ScreenCapture io.github.purdueja.croppet
+defaults delete io.github.purdueja.croppet
 ```
 
 ## Development
@@ -96,11 +96,11 @@ defaults delete io.github.purdueja.marquee
 scripts/test.sh
 ```
 
-To publish a version, set `VERSION` in `scripts/build.sh`, commit, then push a matching tag such as `v0.2.0`. GitHub tests, builds and releases it.
+To publish a version, set `VERSION` in `scripts/build.sh`, commit, then push a matching tag such as `v0.3.0`. GitHub tests, builds and releases it.
 
 `scripts/install.sh --keep-permission` signs the app so that the Screen Recording permission survives rebuilds. Use it only on your own development Mac: another app there could claim the same name and use that permission.
 
-To redraw the pictures above, run `MARQUEE_SNAPSHOTS="$PWD/docs" scripts/test.sh`. To redraw the icon, run `swift scripts/make-icon.swift`.
+To redraw the pictures above, run `CROPPET_SNAPSHOTS="$PWD/docs" scripts/test.sh`. To redraw the icon, run `swift scripts/make-icon.swift`.
 
 ## License
 

@@ -123,7 +123,7 @@ final class HotKey {
 
     func register(_ shortcut: Shortcut) -> Bool {
         unregister()
-        return RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, EventHotKeyID(signature: 0x4D52_5145, id: 1),
+        return RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, EventHotKeyID(signature: 0x4352_5054, id: 1),
                                    GetApplicationEventTarget(), 0, &ref) == noErr
     }
 

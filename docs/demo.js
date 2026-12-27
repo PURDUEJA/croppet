@@ -1,4 +1,4 @@
-// A browser copy of Marquee's selection, drawing and toolbar. Sizes match Sources/Marquee.
+// A browser copy of Croppet's selection, drawing and toolbar. Sizes match Sources/Croppet.
 const COLORS = { Red: '#ff3b30', Yellow: '#ffcc00', Green: '#34c759', Blue: '#007aff', White: '#ffffff', Black: '#000000' };
 const SIZES = { Thin: 2, Medium: 4, Thick: 8 };
 const FONT = '-apple-system, system-ui, sans-serif';
@@ -211,7 +211,7 @@ async function copy() {
 async function save() {
   if (!sel) return;
   const url = URL.createObjectURL(await image());
-  el('a', { href: url, download: 'marquee-practice.png' }).click();
+  el('a', { href: url, download: 'croppet-practice.png' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   say('Your browser is saving the picture as a PNG.');
 }

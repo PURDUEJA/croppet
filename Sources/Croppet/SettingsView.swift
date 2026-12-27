@@ -48,7 +48,7 @@ struct SettingsView: View {
                     .controlSize(.small)
                     .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
             }
-            Button("Quit Marquee") { NSApp.terminate(nil) }.buttonStyle(.plain)
+            Button("Quit Croppet") { NSApp.terminate(nil) }.buttonStyle(.plain)
         }
         .padding(14)
         .frame(width: 280)
