@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free screenshot tool for Mac, open source | Marquee</title>
+<meta name="description" content="Marquee is a free, open source screenshot tool for Mac. Press a shortcut, select part of the screen, add arrows, boxes and text, then copy. For Apple silicon.">
+<link rel="canonical" href="https://purdueja.github.io/marquee/">
+<meta name="theme-color" content="#f5d15c">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Marquee">
+<meta property="og:title" content="Marquee, a free screenshot tool for Mac">
+<meta property="og:description" content="Select part of the screen, draw on it and copy. Open source, and it lives in the menu bar.">
+<meta property="og:url" content="https://purdueja.github.io/marquee/">
+<meta property="og:image" content="https://purdueja.github.io/marquee/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Marquee marking up a selected area of the screen">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="demo.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Marquee",
+  "description": "A free, open source screenshot tool for Mac that lives in the menu bar. Select part of the screen, mark it up and copy it.",
+  "url": "https://purdueja.github.io/marquee/",
+  "image": "https://purdueja.github.io/marquee/icon.png",
+  "screenshot": "https://purdueja.github.io/marquee/markup.png",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "macOS 14 or later",
+  "processorRequirements": "Apple silicon",
+  "softwareVersion": "0.2.0",
+  "license": "https://github.com/PURDUEJA/marquee/blob/main/LICENSE",
+  "downloadUrl": "https://github.com/PURDUEJA/marquee/releases/latest/download/Marquee.dmg",
+  "sameAs": "https://github.com/PURDUEJA/marquee",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<main id="main">
+<div class="hero">
+  <header class="menu">
+    <a class="home" href="./" rel="home"><img src="icon.png" width="44" height="44" alt="">Marquee</a>
+    <nav aria-label="Main">
+      <a href="#try">Try it</a>
+      <a href="#install">Install</a>
+      <a href="#questions">Questions</a>
+    </nav>
+  </header>
+  <h1>A free screenshot tool for Mac</h1>
+  <div class="offer">
+    <p>Select part of the screen, draw on it and copy. Marquee is open source and lives in your menu bar.</p>
+    <a class="ts-button" href="https://github.com/PURDUEJA/marquee/releases/latest/download/Marquee.dmg">Download for Mac</a>
+    <p class="limit">For Apple silicon Macs with macOS 14 or later. macOS blocks it the first time, so <a href="#install">follow the install steps</a>.</p>
+  </div>
+  <img class="work" src="markup.png" width="1920" height="1200" fetchpriority="high" alt="Marquee on a Mac: a selected area with a highlighted title, a red box, an arrow and the words Best week yet, with the toolbar on the right">
+</div>
+
+<section class="try" id="try" aria-labelledby="try-h">
+  <div class="intro">
+    <h2 id="try-h">Try it here</h2>
+    <p>This is a browser copy of the main tools, on a made-up report. Pick a tool and draw.</p>
+  </div>
+  <div class="stage" id="stage" hidden>
+    <canvas id="screen" tabindex="0" aria-describedby="demo-keys" aria-label="Practice screenshot of a lemonade stand report"></canvas>
+    <div class="tools" id="tools" role="toolbar" aria-label="Screenshot tools"></div>
+    <div class="context-menu" id="context-menu" role="menu" aria-label="Screenshot actions" hidden></div>
+  </div>
+  <p class="status" id="status" role="status"></p>
+  <p class="keys-note" id="demo-keys">With the keyboard: choose a tool, focus the picture and press Return to add a mark. With the move tool, use the arrow keys.</p>
+  <noscript><p>The practice version needs JavaScript. The picture above shows the real app.</p></noscript>
+</section>
+
+<section class="shortcut" aria-labelledby="shortcut-h">
+  <div class="caps" role="img" aria-label="Shift, Command, 9"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>9</kbd></div>
+  <div class="shortcut-text">
+    <h2 id="shortcut-h">One shortcut starts it</h2>
+    <p>Press Shift, Command and 9 in any app, then drag over what you want. You can change every shortcut here except Esc.</p>
+    <dl class="keys">
+      <div><dt><kbd>⌘C</kbd></dt><dd>Copy the image and close</dd></div>
+      <div><dt><kbd>⌘S</kbd></dt><dd>Save it as a PNG</dd></div>
+      <div><dt><kbd>⌘Z</kbd></dt><dd>Undo the last mark</dd></div>
+      <div><dt><kbd>⌘A</kbd></dt><dd>Select the whole screen</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Finish typing, or cancel</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="marks" id="marks" aria-labelledby="marks-h">
+  <div class="marks-head">
+    <h2 id="marks-h">Seven ways to point something out</h2>
+    <div class="choices">
+      <fieldset id="mark-colors"><legend>Color</legend></fieldset>
+      <fieldset id="mark-sizes"><legend>Size</legend></fieldset>
+    </div>
+  </div>
+  <ul class="words">
+    <li class="w-pen">Freehand<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M1 12C8 2 13 2 12 9s-4 9 3 4S27 0 27 8s-4 10 4 5S44 1 44 8s-4 10 4 5S61 1 61 8s-3 9 5 5S79 2 79 8s1 8 20 2"/></svg></li>
+    <li class="w-line">Line<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><path d="M1 14L99 6"/></svg></li>
+    <li class="w-arrow"><svg viewBox="0 0 100 80" aria-hidden="true"><path class="shaft"/><path class="tip"/></svg>Arrow</li>
+    <li class="w-box">Box<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H100V100H0Z"/></svg></li>
+    <li class="w-ellipse">Ellipse<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="50" rx="50" ry="50"/></svg></li>
+    <li class="w-highlight">Highlight<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 50H100"/></svg></li>
+    <li class="w-text">Text</li>
+  </ul>
+</section>
+
+<section class="menubar" aria-labelledby="menubar-h">
+  <div>
+    <h2 id="menubar-h">It stays out of your Dock</h2>
+    <p>Marquee has no Dock icon and no main window. Click the square corner brackets in the menu bar to capture, change your shortcuts or open it at login.</p>
+  </div>
+  <img src="dropdown.png" width="560" height="652" loading="lazy" alt="The Marquee menu: Capture Area, a list of five shortcuts with their keys, Open at login, and Quit Marquee">
+</section>
+
+<section class="private" aria-labelledby="private-h">
+  <h2 id="private-h">Your screenshots stay on your Mac</h2>
+  <dl>
+    <div><dt>Internet</dt><dd>Marquee makes no network connections. There is no account and no upload.</dd></div>
+    <div><dt>Permission</dt><dd>It asks only for Screen Recording, which macOS requires before an app can take a picture of the screen.</dd></div>
+    <div><dt>Images</dt><dd>They go to your clipboard, or to a file when you choose Save.</dd></div>
+    <div><dt>Code</dt><dd>All of it is <a href="https://github.com/PURDUEJA/marquee/tree/main/Sources/Marquee">on GitHub to read</a>, under the MIT license.</dd></div>
+  </dl>
+</section>
+
+<section class="compare" aria-labelledby="compare-h">
+  <div class="intro">
+    <h2 id="compare-h">Do you need it?</h2>
+    <p>Your Mac already takes screenshots. Marquee helps if you often draw on them before you paste.</p>
+  </div>
+  <table role="table">
+    <thead role="rowgroup"><tr role="row"><td role="cell"></td><th role="columnheader" scope="col">Marquee</th><th role="columnheader" scope="col">Built into macOS</th></tr></thead>
+    <tbody role="rowgroup">
+      <tr role="row"><th role="rowheader" scope="row">Capture an area</th><td role="cell">⇧⌘9, then drag</td><td role="cell">⇧⌘4, then drag</td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Draw on it</th><td role="cell">Right where you selected, before you copy</td><td role="cell">Click the thumbnail that appears afterwards</td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Where it goes</th><td role="cell">Clipboard, or a PNG if you save</td><td role="cell">A file on the desktop, or the clipboard if you hold Control</td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Record video</th><td role="cell">No</td><td role="cell">Yes, with ⇧⌘5</td></tr>
+      <tr role="row"><th role="rowheader" scope="row">Set up</th><td role="cell">Download it, then allow it in System Settings</td><td role="cell">Nothing to install</td></tr>
+    </tbody>
+  </table>
+  <p class="source">macOS details are from <a href="https://support.apple.com/en-us/102646">Apple’s screenshot guide</a> and describe the default settings.</p>
+</section>
+
+<section class="install" id="install" aria-labelledby="install-h">
+  <div class="install-text">
+    <h2 id="install-h">Install Marquee</h2>
+    <p>Download the app and drag it to Applications. You allow it once for each version.</p>
+    <a class="ts-button" href="https://github.com/PURDUEJA/marquee/releases/latest/download/Marquee.dmg">Download for Mac</a>
+  </div>
+  <ol>
+    <li><h3>1. Move it</h3><p>Open Marquee.dmg and drag Marquee to Applications.</p></li>
+    <li><h3>2. Open it</h3><p>Open Marquee from Applications. macOS says it can’t check the app. Choose Done.</p></li>
+    <li><h3>3. Allow it</h3><p>In System Settings, go to Privacy &amp; Security, scroll down and choose Open Anyway next to Marquee.</p></li>
+    <li><h3>4. Let it capture</h3><p>Capture once, then turn Marquee on under Privacy &amp; Security, Screen &amp; System Audio Recording. Quit and reopen it.</p></li>
+  </ol>
+  <p class="repo"><a href="https://github.com/PURDUEJA/marquee">See Marquee on GitHub</a></p>
+  <div class="command">
+    <h3>Or build it yourself</h3>
+    <p>This avoids the macOS warning. You need Apple’s command line tools. If you don’t have them, run <code class="whole">xcode-select --install</code> first.</p>
+    <pre tabindex="0" aria-label="Build commands"><code id="commands">git clone https://github.com/PURDUEJA/marquee.git
+cd marquee
+scripts/install.sh</code></pre>
+    <button class="ts-button" id="copy-commands" type="button">Copy commands</button>
+    <span id="copy-status" role="status"></span>
+  </div>
+</section>
+
+<section class="questions" id="questions" aria-labelledby="questions-h">
+  <h2 id="questions-h">Questions</h2>
+  <dl>
+    <div><dt>Is Marquee really free?</dt><dd>Yes. It is open source under the MIT license, with nothing to buy inside the app.</dd></div>
+    <div><dt>Will it run on my Mac?</dt><dd>It needs an M1 or later and macOS 14 or later.</dd></div>
+    <div><dt>Does it work on Intel Macs?</dt><dd>Intel Macs are not supported.</dd></div>
+    <div><dt>Can I use ⇧⌘4 for it instead?</dt><dd>Yes. Turn off the macOS shortcut in System Settings under Keyboard, Keyboard Shortcuts, Screenshots. Then click Capture area in the Marquee menu and press ⇧⌘4.</dd></div>
+    <div><dt>Is it an alternative to Lightshot?</dt><dd>It works in a similar way: select an area, draw on it in place, then copy or save. Marquee has no online sharing.</dd></div>
+    <div><dt>Why does macOS block it the first time?</dt><dd>Marquee is not registered with Apple, so Apple has not checked it for malware. GitHub builds each download from the public code and signs a record of it, which you can <a href="https://github.com/PURDUEJA/marquee#check-the-download">check yourself</a>. Building it on your own Mac avoids the warning.</dd></div>
+    <div><dt>Captures stopped after an update. What now?</dt><dd>macOS may no longer recognize the new build. Run <code>tccutil reset ScreenCapture io.github.purdueja.marquee</code>, then capture again and allow it.</dd></div>
+  </dl>
+</section>
+</main>
+
+<footer>
+  <p>Marquee is open source under the <a href="https://github.com/PURDUEJA/marquee/blob/main/LICENSE">MIT license</a>.</p>
+  <p><a href="https://github.com/PURDUEJA/marquee/issues">Report a problem</a></p>
+</footer>
+</body>
+</html>

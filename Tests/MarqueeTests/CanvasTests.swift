@@ -217,7 +217,9 @@ struct CanvasTests {
                 context.draw(picture, in: view.bounds)
             }
             NSGraphicsContext.restoreGraphicsState()
-            try rep.representation(using: .png, properties: [:])!.write(to: URL(filePath: "\(folder)/\(name).png"))
+            // Drop the profile of whichever display this runs on.
+            let plain = try #require(rep.converting(to: .sRGB, renderingIntent: .default))
+            try plain.representation(using: .png, properties: [:])!.write(to: URL(filePath: "\(folder)/\(name).png"))
         }
 
         let size = CGSize(width: 960, height: 600)

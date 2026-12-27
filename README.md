@@ -2,6 +2,8 @@
 
 A small screenshot tool for macOS that lives in the menu bar. Press a shortcut, drag over part of the screen, mark it up, then right-click and copy.
 
+Try it in your browser: https://purdueja.github.io/marquee/
+
 ![Marking up a selected area, with the toolbar on the right and the colour picker open](docs/markup.png)
 
 ## What it does
