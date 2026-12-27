@@ -1,4 +1,4 @@
-# Pushing a tag such as v0.3.0 builds both apps from that exact code and publishes them as one release.
+# Pushing a tag such as v1.2.3 builds both apps from that exact code and publishes them as one release.
 # The release stays a hidden draft until both downloads are in it.
 name: Release
 on:
