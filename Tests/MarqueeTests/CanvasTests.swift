@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Testing
 @testable import Marquee
 
@@ -120,14 +121,14 @@ struct CanvasTests {
         OverlayPanel(frame: CGRect(origin: .zero, size: size), image: canvas.image, state: state).canvas
     }
 
-    @Test func toolbarSitsLeftAndMovesOnlyWithoutRoom() {
+    @Test func toolbarSitsRightAndMovesOnlyWithoutRoom() {
         let canvas = overlay()
         canvas.select(CGRect(x: 400, y: 200, width: 300, height: 200))
-        #expect(canvas.toolbar.frame.maxX == 390)
-        canvas.select(CGRect(x: 20, y: 200, width: 300, height: 200))
-        #expect(canvas.toolbar.frame.minX == 330)
+        #expect(canvas.toolbar.frame.minX == 710)
+        canvas.select(CGRect(x: 1120, y: 200, width: 300, height: 200))
+        #expect(canvas.toolbar.frame.maxX == 1110)
         canvas.select(CGRect(x: 0, y: 0, width: 1440, height: 900))
-        #expect(canvas.toolbar.frame.minX == 10)
+        #expect(canvas.toolbar.frame.maxX == 1430)
         // Near the bottom it slides up to stay on screen.
         canvas.select(CGRect(x: 400, y: 850, width: 300, height: 40))
         #expect(canvas.toolbar.frame.maxY == 892)
@@ -138,7 +139,7 @@ struct CanvasTests {
         for picker in [Picker.color, .width] {
             canvas.select(CGRect(x: 400, y: 200, width: 300, height: 200))
             canvas.togglePicker(picker)
-            #expect(canvas.toolbar.frame.minX == 350 && canvas.toolbar.frame.width > 100)
+            #expect(canvas.toolbar.frame.minX == 710 && canvas.toolbar.frame.width > 100)
             // Column pushed to the right edge: the picker opens leftwards and the column stays put.
             canvas.select(CGRect(x: 20, y: 200, width: 1362, height: 200))
             #expect(canvas.toolbar.frame.maxX == 1432 && canvas.toolbar.frame.width > 100)
@@ -162,10 +163,43 @@ struct CanvasTests {
             dropdown.open(at: CGPoint(x: x, y: 885), screen: screen, menuBarBottom: 870)
             #expect(dropdown.frame.maxY == 868)
             #expect(dropdown.frame.minX >= 8 && dropdown.frame.maxX <= 1432)
-            #expect(dropdown.frame.width == 240 && dropdown.frame.height > 100)
+            #expect(dropdown.frame.width == 280 && dropdown.frame.height > 100)
             if x == 972 { #expect(abs(dropdown.frame.midX - x) <= 1) }
             dropdown.close()
         }
+    }
+
+    func key(_ code: Int, _ characters: String, _ flags: NSEvent.ModifierFlags) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                         windowNumber: panel.windowNumber, context: nil, characters: characters,
+                         charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(code))!
+    }
+
+    @Test func shortcutsCanBeChangedAndClashesAreRefused() throws {
+        func clear() { Command.allCases.forEach { UserDefaults.standard.removeObject(forKey: $0.rawValue) } }
+        clear()
+        defer { clear() }
+        let hotKey = HotKey {}
+        #expect(SettingsView.assign(key(kVK_ANSI_K, "k", []), to: .undo, hotKey: hotKey) != nil)
+        #expect(SettingsView.assign(key(kVK_ANSI_C, "c", .command), to: .undo, hotKey: hotKey)?.contains("Copy") == true)
+        #expect(Command.undo.shortcut == Command.undo.standard)
+        #expect(SettingsView.assign(key(kVK_F6, "", []), to: .undo, hotKey: hotKey) == nil)
+        #expect(SettingsView.assign(key(kVK_ANSI_K, "k", [.option, .shift]), to: .selectAll, hotKey: hotKey) == nil)
+        #expect(Command.selectAll.shortcut.keys == ["⌥", "⇧", "K"])
+
+        // The new keys work on the overlay, the old ones stop, and the right-click menu shows them.
+        panel.sendEvent(key(kVK_ANSI_K, "k", [.option, .shift]))
+        #expect(canvas.selection == canvas.bounds)
+        state.tool = .line
+        drag(100, 100, 150, 150)
+        #expect(!canvas.performKeyEquivalent(with: key(kVK_ANSI_Z, "z", .command)))
+        #expect(canvas.annotations.count == 1)
+        panel.sendEvent(key(kVK_F6, "", []))
+        #expect(canvas.annotations.isEmpty)
+        let menu = try #require(canvas.menu(for: mouse(.rightMouseDown, 100, 100)))
+        let undo = try #require(menu.item(withTitle: "Undo"))
+        #expect(undo.keyEquivalent.unicodeScalars.first?.value == UInt32(NSF6FunctionKey))
+        #expect(undo.keyEquivalentModifierMask == [])
     }
 
     /// Set MARQUEE_SNAPSHOTS to a folder to redraw the README pictures, using made-up content.
@@ -213,7 +247,7 @@ struct CanvasTests {
         try save(canvas, over: page, "markup")
 
         let hotKey = HotKey {}
-        _ = hotKey.register(.standard)
+        _ = hotKey.register(Command.capture.standard)
         defer { hotKey.unregister() }
         let dropdown = DropdownPanel(content: SettingsView(hotKey: hotKey) {})
         dropdown.open(at: CGPoint(x: 700, y: 885), screen: CGRect(x: 0, y: 0, width: 1440, height: 900), menuBarBottom: 870)

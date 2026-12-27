@@ -1,20 +1,49 @@
 import AppKit
 import Carbon.HIToolbox
 
+/// Everything the user can put on a shortcut. Raw values are the settings keys.
+enum Command: String, CaseIterable {
+    case capture = "shortcut"
+    case copy = "shortcut.copy", save = "shortcut.save", undo = "shortcut.undo", selectAll = "shortcut.selectAll"
+
+    var name: String {
+        switch self {
+        case .capture: "Capture area"
+        case .copy: "Copy"
+        case .save: "Save"
+        case .undo: "Undo"
+        case .selectAll: "Select whole screen"
+        }
+    }
+
+    var standard: Shortcut {
+        switch self {
+        case .capture: Shortcut(keyCode: UInt32(kVK_ANSI_9), modifiers: UInt32(cmdKey | shiftKey), label: "⇧⌘9")
+        case .copy: Shortcut(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(cmdKey), label: "⌘C")
+        case .save: Shortcut(keyCode: UInt32(kVK_ANSI_S), modifiers: UInt32(cmdKey), label: "⌘S")
+        case .undo: Shortcut(keyCode: UInt32(kVK_ANSI_Z), modifiers: UInt32(cmdKey), label: "⌘Z")
+        case .selectAll: Shortcut(keyCode: UInt32(kVK_ANSI_A), modifiers: UInt32(cmdKey), label: "⌘A")
+        }
+    }
+
+    var shortcut: Shortcut {
+        get {
+            UserDefaults.standard.data(forKey: rawValue)
+                .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? standard
+        }
+        nonmutating set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: rawValue) }
+    }
+
+    /// The command already using these keys. Labels are compared because key codes move between keyboard layouts.
+    static func using(_ shortcut: Shortcut) -> Command? {
+        allCases.first { $0.shortcut.label == shortcut.label }
+    }
+}
+
 struct Shortcut: Codable, Equatable {
     var keyCode: UInt32
     var modifiers: UInt32
     var label: String
-
-    static let standard = Shortcut(keyCode: UInt32(kVK_ANSI_9), modifiers: UInt32(cmdKey | shiftKey), label: "⇧⌘9")
-
-    static var saved: Shortcut {
-        get {
-            UserDefaults.standard.data(forKey: "shortcut")
-                .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? .standard
-        }
-        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "shortcut") }
-    }
 
     init(keyCode: UInt32, modifiers: UInt32, label: String) {
         self.keyCode = keyCode
@@ -27,29 +56,53 @@ struct Shortcut: Codable, Equatable {
         let code = Int(event.keyCode)
         let flags = event.modifierFlags
         guard Self.functionKeys[code] != nil || !flags.isDisjoint(with: [.command, .option, .control]) else { return nil }
-        guard let key = Self.functionKeys[code] ?? Self.namedKeys[code]
+        guard let key = Self.functionKeys[code] ?? Self.namedKeys[code]?.label
             ?? event.characters(byApplyingModifiers: [])?.uppercased(), !key.isEmpty else { return nil }
 
-        var modifiers = 0, symbols = ""
-        for (flag, carbon, symbol) in [
-            (NSEvent.ModifierFlags.control, controlKey, "⌃"), (.option, optionKey, "⌥"),
-            (.shift, shiftKey, "⇧"), (.command, cmdKey, "⌘"),
-        ] where flags.contains(flag) {
-            modifiers |= carbon
-            symbols += symbol
-        }
-        self.init(keyCode: UInt32(code), modifiers: UInt32(modifiers), label: symbols + key)
+        let held = Self.modifierKeys.filter { flags.contains($0.flag) }
+        self.init(keyCode: UInt32(code), modifiers: UInt32(held.reduce(0) { $0 | $1.carbon }),
+                  label: Self.symbols(flags).joined() + key)
     }
+
+    /// One entry per key, in the order macOS shows them.
+    var keys: [String] {
+        let symbols = Self.modifierKeys.filter { Int(modifiers) & $0.carbon != 0 }.map(\.symbol)
+        return symbols + [String(label.dropFirst(symbols.count))]
+    }
+
+    static func symbols(_ flags: NSEvent.ModifierFlags) -> [String] {
+        modifierKeys.filter { flags.contains($0.flag) }.map(\.symbol)
+    }
+
+    /// Shows the shortcut beside a menu item.
+    func apply(to item: NSMenuItem) {
+        let key = keys.last ?? "", code = Int(keyCode)
+        if Self.functionKeys[code] != nil, let number = Int(key.dropFirst()) {
+            item.keyEquivalent = String(UnicodeScalar(NSF1FunctionKey + number - 1)!)
+        } else {
+            item.keyEquivalent = Self.namedKeys[code].map { String(UnicodeScalar($0.menu)!) } ?? key.lowercased()
+        }
+        item.keyEquivalentModifierMask = Self.modifierKeys.reduce(into: []) {
+            if Int(modifiers) & $1.carbon != 0 { $0.insert($1.flag) }
+        }
+    }
+
+    private static let modifierKeys: [(flag: NSEvent.ModifierFlags, carbon: Int, symbol: String)] = [
+        (.control, controlKey, "⌃"), (.option, optionKey, "⌥"), (.shift, shiftKey, "⇧"), (.command, cmdKey, "⌘"),
+    ]
 
     private static let functionKeys = [
         kVK_F1: "F1", kVK_F2: "F2", kVK_F3: "F3", kVK_F4: "F4", kVK_F5: "F5", kVK_F6: "F6", kVK_F7: "F7",
         kVK_F8: "F8", kVK_F9: "F9", kVK_F10: "F10", kVK_F11: "F11", kVK_F12: "F12", kVK_F13: "F13",
         kVK_F14: "F14", kVK_F15: "F15", kVK_F16: "F16", kVK_F17: "F17", kVK_F18: "F18", kVK_F19: "F19", kVK_F20: "F20",
     ]
-    private static let namedKeys = [
-        kVK_Space: "Space", kVK_Return: "↩", kVK_Tab: "⇥", kVK_Delete: "⌫", kVK_ForwardDelete: "⌦",
-        kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓",
-        kVK_Home: "↖", kVK_End: "↘", kVK_PageUp: "⇞", kVK_PageDown: "⇟",
+    private static let namedKeys: [Int: (label: String, menu: Int)] = [
+        kVK_Space: ("Space", 0x20), kVK_Return: ("↩", NSCarriageReturnCharacter), kVK_Tab: ("⇥", NSTabCharacter),
+        kVK_Delete: ("⌫", NSBackspaceCharacter), kVK_ForwardDelete: ("⌦", NSDeleteFunctionKey),
+        kVK_LeftArrow: ("←", NSLeftArrowFunctionKey), kVK_RightArrow: ("→", NSRightArrowFunctionKey),
+        kVK_UpArrow: ("↑", NSUpArrowFunctionKey), kVK_DownArrow: ("↓", NSDownArrowFunctionKey),
+        kVK_Home: ("↖", NSHomeFunctionKey), kVK_End: ("↘", NSEndFunctionKey),
+        kVK_PageUp: ("⇞", NSPageUpFunctionKey), kVK_PageDown: ("⇟", NSPageDownFunctionKey),
     ]
 }
 

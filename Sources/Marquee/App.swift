@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         hotKey = HotKey { [weak self] in MainActor.assumeIsolated { self?.capture() } }
-        _ = hotKey.register(.saved)  // The dropdown says so if this failed.
+        _ = hotKey.register(Command.capture.shortcut)  // The dropdown says so if this failed.
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Marquee")

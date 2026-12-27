@@ -61,9 +61,9 @@ struct Toolbar: View {
             opener(.color, "Color") { swatch(state.color) }
             opener(.width, "Size") { dot(state.width) }
             separator
-            button("Undo (⌘Z)", "arrow.uturn.backward", action: undo)
-            button("Save (⌘S)", "square.and.arrow.down", action: save)
-            button("Copy (⌘C)", "doc.on.doc", action: copy)
+            button("Undo (\(Command.undo.shortcut.label))", "arrow.uturn.backward", action: undo)
+            button("Save (\(Command.save.shortcut.label))", "square.and.arrow.down", action: save)
+            button("Copy (\(Command.copy.shortcut.label))", "doc.on.doc", action: copy)
             button("Cancel (Esc)", "xmark", action: close)
         }
         .frame(width: Self.columnWidth)

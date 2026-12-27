@@ -30,6 +30,12 @@ final class OverlayPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
+    // AppKit offers only some key presses as shortcuts; ⌥ and function keys arrive here instead.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, canvas.perform(event) { return }
+        super.sendEvent(event)
+    }
+
     // Keep AppKit from nudging the window below the menu bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }

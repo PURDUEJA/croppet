@@ -164,18 +164,20 @@ final class Canvas: NSView, NSTextViewDelegate {
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        func add(_ title: String, _ action: Selector, _ key: String, enabled: Bool = true) {
-            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+        func add(_ title: String, _ action: Selector, _ command: Command?, enabled: Bool = true) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            command?.shortcut.apply(to: item)
             item.target = self
             item.isEnabled = enabled
         }
-        add("Copy", #selector(copyImage), "c", enabled: selection != nil)
-        add("Save…", #selector(saveImage), "s", enabled: selection != nil)
+        add("Copy", #selector(copyImage), .copy, enabled: selection != nil)
+        add("Save…", #selector(saveImage), .save, enabled: selection != nil)
         menu.addItem(.separator())
-        add("Undo", #selector(undo), "z", enabled: !annotations.isEmpty || editor != nil)
-        add("Select Entire Screen", #selector(selectEverything), "a", enabled: annotations.isEmpty)
+        add("Undo", #selector(undo), .undo, enabled: !annotations.isEmpty || editor != nil)
+        add("Select Entire Screen", #selector(selectEverything), .selectAll, enabled: annotations.isEmpty)
         menu.addItem(.separator())
-        add("Cancel", #selector(cancel), "\u{1b}")
+        add("Cancel", #selector(cancel), nil)
+        menu.items.last?.keyEquivalent = "\u{1b}"
         menu.items.last?.keyEquivalentModifierMask = []
         return menu
     }
@@ -186,20 +188,30 @@ final class Canvas: NSView, NSTextViewDelegate {
         if event.keyCode == 53 { onClose() } else { super.keyDown(with: event) }
     }
 
-    /// The app has no menu bar of its own, so the usual ⌘ shortcuts are handled here.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard flags == .command else { return super.performKeyEquivalent(with: event) }
-        switch event.charactersIgnoringModifiers?.lowercased() {
-        case "c":
-            if let editor, editor.selectedRange().length > 0 { editor.copy(nil) } else { copyImage() }
-        case "s": saveImage()
-        case "z": undo()
-        case "a":
-            if let editor { editor.selectAll(nil) } else if annotations.isEmpty { selectEverything() }
-        case "v": editor?.pasteAsPlainText(nil)
-        case "x": editor?.cut(nil)
-        default: return super.performKeyEquivalent(with: event)
+        perform(event) || super.performKeyEquivalent(with: event)
+    }
+
+    /// The app has no menu bar of its own, so shortcuts are handled here.
+    func perform(_ event: NSEvent) -> Bool {
+        guard let shortcut = Shortcut(event: event) else { return false }
+        // While typing, the usual text editing keys come first.
+        if let editor {
+            let hasSelection = editor.selectedRange().length > 0
+            switch shortcut.label {
+            case "⌘C" where hasSelection: editor.copy(nil); return true
+            case "⌘X" where hasSelection: editor.cut(nil); return true
+            case "⌘V": editor.pasteAsPlainText(nil); return true
+            case "⌘A": editor.selectAll(nil); return true
+            default: break
+            }
+        }
+        switch Command.using(shortcut) {
+        case .copy: copyImage()
+        case .save: saveImage()
+        case .undo: undo()
+        case .selectAll: if annotations.isEmpty, editor == nil { selectEverything() }
+        case .capture, nil: return false
         }
         return true
     }
@@ -305,11 +317,11 @@ final class Canvas: NSView, NSTextViewDelegate {
             toolbar.isHidden = true
             return
         }
-        // Left of the selection; else right of it; else inside its left edge.
+        // Right of the selection; else left of it; else inside its right edge.
         let column = Toolbar.columnWidth
-        var x = s.minX - column - 10
-        if x < 8 { x = s.maxX + 10 }
-        if x + column > bounds.width - 8 { x = s.minX + 10 }
+        var x = s.maxX + 10
+        if x + column > bounds.width - 8 { x = s.minX - column - 10 }
+        if x < 8 { x = s.maxX - column - 10 }
 
         toolbar.rootView.picker = picker
         toolbar.rootView.pickerOnLeft = false
