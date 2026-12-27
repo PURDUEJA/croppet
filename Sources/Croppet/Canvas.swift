@@ -25,6 +25,8 @@ final class Canvas: NSView, NSTextViewDelegate {
     private var draft: Annotation?
     private var drag: Drag?
     private(set) var toolbar: NSHostingView<Toolbar>!
+    private(set) var actions: NSHostingView<ActionBar>!
+    private(set) var pickerPanel: NSHostingView<PickerPanel>!
     private(set) var picker: Picker?
 
     init(frame: CGRect, image: CGImage, state: ToolState) {
@@ -34,14 +36,23 @@ final class Canvas: NSView, NSTextViewDelegate {
         toolbar = NSHostingView(rootView: Toolbar(
             state: state,
             toggle: { [weak self] in self?.togglePicker($0) },
-            changed: { [weak self] in self?.toolChanged() },
+            changed: { [weak self] in self?.toolChanged() }
+        ))
+        actions = NSHostingView(rootView: ActionBar(
             undo: { [weak self] in self?.undo() },
-            copy: { [weak self] in self?.copyImage() },
             save: { [weak self] in self?.saveImage() },
+            copy: { [weak self] in self?.copyImage() },
             close: { [weak self] in self?.onClose() }
         ))
-        toolbar.isHidden = true
-        addSubview(toolbar)
+        pickerPanel = NSHostingView(rootView: PickerPanel(
+            state: state,
+            toggle: { [weak self] in self?.togglePicker($0) },
+            changed: { [weak self] in self?.toolChanged() }
+        ))
+        for bar in bars {
+            bar.isHidden = true
+            addSubview(bar)
+        }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self))
     }
 
@@ -50,6 +61,13 @@ final class Canvas: NSView, NSTextViewDelegate {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Back to front.
+    private var bars: [NSView] { [actions, toolbar, pickerPanel] }
+
+    private func isOnBar(_ p: CGPoint) -> Bool {
+        bars.contains { !$0.isHidden && $0.frame.contains(p) }
+    }
 
     // MARK: Selection
 
@@ -79,7 +97,7 @@ final class Canvas: NSView, NSTextViewDelegate {
 
     override func mouseDown(with event: NSEvent) {
         let p = location(event)
-        if !toolbar.isHidden, toolbar.frame.contains(p) { return }
+        if isOnBar(p) { return }
         if picker != nil {
             picker = nil
             return refresh()
@@ -148,7 +166,7 @@ final class Canvas: NSView, NSTextViewDelegate {
 
     override func mouseMoved(with event: NSEvent) {
         let p = location(event)
-        if !toolbar.isHidden, toolbar.frame.contains(p) {
+        if isOnBar(p) {
             NSCursor.arrow.set()
         } else if let handle = handle(at: p) {
             if #available(macOS 15, *) {
@@ -290,7 +308,7 @@ final class Canvas: NSView, NSTextViewDelegate {
         editor.isVerticallyResizable = true
         editor.delegate = self
         self.editor = editor
-        addSubview(editor, positioned: .below, relativeTo: toolbar)
+        addSubview(editor, positioned: .below, relativeTo: actions)
         toolChanged()
         window?.makeFirstResponder(editor)
     }
@@ -339,26 +357,66 @@ final class Canvas: NSView, NSTextViewDelegate {
     private func refresh() {
         needsDisplay = true
         guard let s = selection, drag == nil else {
-            toolbar.isHidden = true
+            bars.forEach { $0.isHidden = true }
             return
         }
-        // Right of the selection; else left of it; else inside its right edge.
-        let column = Toolbar.columnWidth
-        var x = s.maxX + 10
-        if x + column > bounds.width - 8 { x = s.minX - column - 10 }
-        if x < 8 { x = s.maxX - column - 10 }
+        placeBars(around: s)
+    }
 
-        toolbar.rootView.picker = picker
-        toolbar.rootView.pickerOnLeft = false
-        var size = toolbar.fittingSize
-        if x + size.width > bounds.width - 8 {
-            toolbar.rootView.pickerOnLeft = true
-            size = toolbar.fittingSize
-            x -= size.width - column
+    /// The actions run left from the selection's bottom right corner and the tools run up from it.
+    /// Both move to stay on screen and clear of each other.
+    private func placeBars(around s: CGRect) {
+        let screen = bounds.insetBy(dx: 8, dy: 8), gap: CGFloat = 10, space: CGFloat = 6
+        func clamp(_ y: CGFloat, _ height: CGFloat) -> CGFloat { max(screen.minY, min(y, screen.maxY - height)) }
+
+        // Below the selection; else above it; else inside its bottom edge.
+        var row = CGRect(origin: CGPoint(x: 0, y: s.maxY + gap), size: actions.fittingSize)
+        var right = s.maxX
+        if row.maxY > screen.maxY { row.origin.y = s.minY - gap - row.height }
+        if row.minY < screen.minY {
+            row.origin.y = s.maxY - gap - row.height
+            right -= gap
         }
-        toolbar.frame = CGRect(
-            x: x, y: max(8, min(s.minY, bounds.height - size.height - 8)), width: size.width, height: size.height)
+        row.origin.x = max(screen.minX, min(right, screen.maxX) - row.width)
+
+        /// The first place that is on screen and clear of the actions, else the first.
+        func pick(_ places: [CGRect]) -> CGRect {
+            places.first { screen.contains($0) && !$0.intersects(row) } ?? places[0]
+        }
+
+        // Right of the selection; else left of it; else inside its right edge.
+        toolbar.rootView.picker = picker
+        let size = toolbar.fittingSize
+        var x = s.maxX + gap, bottom = s.maxY
+        if x + size.width > screen.maxX { x = s.minX - gap - size.width }
+        if x < screen.minX {
+            x = s.maxX - gap - size.width
+            bottom -= gap
+        }
+        let y = clamp(bottom - size.height, size.height)
+        let column = pick([
+            CGPoint(x: x, y: y),
+            CGPoint(x: row.maxX + space, y: y),
+            CGPoint(x: x, y: row.minY - space - size.height),
+            CGPoint(x: row.minX - space - size.width, y: y),
+        ].map { CGRect(origin: $0, size: size) })
+
+        actions.frame = row
+        toolbar.frame = column
+        actions.isHidden = false
         toolbar.isHidden = false
+
+        // The picker opens level with its button, to the right if there is room.
+        pickerPanel.rootView.picker = picker
+        pickerPanel.isHidden = picker == nil
+        guard let picker else { return }
+        let panel = pickerPanel.fittingSize
+        let level = clamp(column.maxY - Toolbar.rise(of: picker) - panel.height / 2, panel.height)
+        let fitsRight = column.maxX + space + panel.width <= screen.maxX
+        let side = fitsRight ? column.maxX + space : column.minX - space - panel.width
+        pickerPanel.frame = pick([level, row.minY - space - panel.height, row.maxY + space].map {
+            CGRect(origin: CGPoint(x: side, y: $0), size: panel)
+        })
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -391,10 +449,17 @@ final class Canvas: NSView, NSTextViewDelegate {
             .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.white,
         ]
         let size = label.size(withAttributes: attributes)
-        var box = CGRect(
-            x: selection.minX, y: selection.minY < 30 ? selection.minY + 8 : selection.minY - size.height - 14,
-            width: size.width + 12, height: size.height + 6)
-        if !toolbar.isHidden, toolbar.frame.intersects(box) { box.origin.x = toolbar.frame.maxX + 8 }
+        // Above the selection; else inside it; else beside whichever bar is in the way.
+        let above = CGRect(
+            x: selection.minX, y: selection.minY - size.height - 14, width: size.width + 12, height: size.height + 6)
+        let inside = above.offsetBy(dx: 0, dy: size.height + 22)
+        let shown = [toolbar, actions].compactMap { $0 as NSView? }.filter { !$0.isHidden }.map(\.frame)
+        let beside = shown.flatMap { bar in
+            [bar.maxX + 8, bar.minX - 8 - above.width].map { inside.offsetBy(dx: $0 - inside.minX, dy: 0) }
+        }
+        let box = ([above, inside] + beside).first { box in
+            bounds.contains(box) && !shown.contains { $0.intersects(box) }
+        } ?? inside
         NSColor.black.withAlphaComponent(0.75).setFill()
         NSBezierPath(roundedRect: box, xRadius: 5, yRadius: 5).fill()
         label.draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attributes)

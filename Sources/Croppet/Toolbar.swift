@@ -14,38 +14,22 @@ final class ToolState: ObservableObject {
 
 enum Picker { case color, width }
 
-private extension VerticalAlignment {
-    enum PickerRow: AlignmentID {
-        static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] }
-    }
-    static let pickerRow = VerticalAlignment(PickerRow.self)
-}
-
-/// A column of tools. The colour and size buttons open a small picker beside the column.
+/// The column of drawing tools.
 struct Toolbar: View {
-    static let columnWidth: CGFloat = 40
-
     @ObservedObject var state: ToolState
     var picker: Picker?
-    var pickerOnLeft = false
     let toggle: (Picker) -> Void
     let changed: () -> Void
-    let undo: () -> Void
-    let copy: () -> Void
-    let save: () -> Void
-    let close: () -> Void
 
-    var body: some View {
-        HStack(alignment: .pickerRow, spacing: 6) {
-            if pickerOnLeft { pickerView }
-            column
-            if !pickerOnLeft { pickerView }
+    /// How far the middle of the button that opens a picker is above the column's bottom edge.
+    static func rise(of picker: Picker) -> CGFloat {
+        switch picker {
+        case .width: 19
+        case .color: 49
         }
-        .environment(\.colorScheme, .dark)
-        .fixedSize()
     }
 
-    private var column: some View {
+    var body: some View {
         VStack(spacing: 2) {
             button("Move selection", "arrow.up.and.down.and.arrow.left.and.right", on: state.tool == nil) {
                 state.tool = nil
@@ -60,18 +44,48 @@ struct Toolbar: View {
             separator
             opener(.color, "Color") { swatch(state.color) }
             opener(.width, "Size") { dot(state.width) }
-            separator
+        }
+        .frame(width: 40)
+        .padding(.vertical, 5)
+        .modifier(Bar())
+    }
+
+    private func opener(_ kind: Picker, _ name: String, @ViewBuilder label: () -> some View) -> some View {
+        chip(name, on: picker == kind, label: label) { toggle(kind) }
+    }
+
+    private var separator: some View {
+        Rectangle().fill(.white.opacity(0.15)).frame(width: 22, height: 1).padding(.vertical, 3)
+    }
+}
+
+/// The row of buttons that act on the whole screenshot.
+struct ActionBar: View {
+    let undo: () -> Void
+    let save: () -> Void
+    let copy: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
             button("Undo (\(Command.undo.shortcut.label))", "arrow.uturn.backward", action: undo)
             button("Save (\(Command.save.shortcut.label))", "square.and.arrow.down", action: save)
             button("Copy (\(Command.copy.shortcut.label))", "doc.on.doc", action: copy)
             button("Cancel (Esc)", "xmark", action: close)
         }
-        .frame(width: Self.columnWidth)
-        .padding(.vertical, 5)
+        .padding(5)
         .modifier(Bar())
     }
+}
 
-    @ViewBuilder private var pickerView: some View {
+/// The choices for the colour or size button, shown beside the column.
+struct PickerPanel: View {
+    @ObservedObject var state: ToolState
+    var picker: Picker?
+    let toggle: (Picker) -> Void
+    let changed: () -> Void
+
+    @ViewBuilder var body: some View {
         switch picker {
         case .color:
             HStack(spacing: 2) {
@@ -101,58 +115,44 @@ struct Toolbar: View {
             EmptyView()
         }
     }
+}
 
-    // Only the open button may set the guide: SwiftUI averages it when several do.
-    @ViewBuilder private func opener(_ kind: Picker, _ name: String, @ViewBuilder label: () -> some View) -> some View {
-        let button = chip(name, on: picker == kind, label: label) { toggle(kind) }
-        if picker == kind {
-            button.alignmentGuide(.pickerRow) { $0[VerticalAlignment.center] }
-        } else {
-            button
-        }
-    }
+@MainActor private func swatch(_ color: NSColor) -> some View {
+    Circle().fill(Color(nsColor: color))
+        .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
+        .frame(width: 16, height: 16)
+}
 
-    private func swatch(_ color: NSColor) -> some View {
-        Circle().fill(Color(nsColor: color))
-            .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1))
-            .frame(width: 16, height: 16)
-    }
+@MainActor private func dot(_ width: CGFloat) -> some View {
+    Circle().fill(.white).frame(width: 3 + width, height: 3 + width)
+}
 
-    private func dot(_ width: CGFloat) -> some View {
-        Circle().fill(.white).frame(width: 3 + width, height: 3 + width)
+@MainActor private func button(_ name: String, _ symbol: String, on: Bool = false, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 28)
+            .background(on ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
     }
+    .buttonStyle(.plain)
+    .help(name)
+    .accessibilityLabel(name)
+    .accessibilityAddTraits(on ? .isSelected : [])
+}
 
-    private var separator: some View {
-        Rectangle().fill(.white.opacity(0.15)).frame(width: 22, height: 1).padding(.vertical, 3)
+@MainActor private func chip(_ name: String, on: Bool, @ViewBuilder label: () -> some View, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+        label()
+            .frame(width: 30, height: 28)
+            .background(on ? .white.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
     }
-
-    private func button(_ name: String, _ symbol: String, on: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 28)
-                .background(on ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(name)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private func chip(_ name: String, on: Bool, @ViewBuilder label: () -> some View, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            label()
-                .frame(width: 30, height: 28)
-                .background(on ? .white.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(name)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
+    .buttonStyle(.plain)
+    .help(name)
+    .accessibilityLabel(name)
+    .accessibilityAddTraits(on ? .isSelected : [])
 }
 
 private struct Bar: ViewModifier {
@@ -160,5 +160,7 @@ private struct Bar: ViewModifier {
         content
             .background(Color(white: 0.13), in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.15)))
+            .environment(\.colorScheme, .dark)
+            .fixedSize()
     }
 }

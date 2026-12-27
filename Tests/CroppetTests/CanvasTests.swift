@@ -212,39 +212,76 @@ struct CanvasTests {
         OverlayPanel(frame: CGRect(origin: .zero, size: size), image: canvas.image, state: state).canvas
     }
 
-    @Test func toolbarSitsRightAndMovesOnlyWithoutRoom() {
+    @Test func barsMeetAtTheBottomRightCorner() {
         let canvas = overlay()
-        canvas.select(CGRect(x: 400, y: 200, width: 300, height: 200))
-        #expect(canvas.toolbar.frame.minX == 710)
-        canvas.select(CGRect(x: 1120, y: 200, width: 300, height: 200))
-        #expect(canvas.toolbar.frame.maxX == 1110)
-        canvas.select(CGRect(x: 0, y: 0, width: 1440, height: 900))
-        #expect(canvas.toolbar.frame.maxX == 1430)
-        // Near the bottom it slides up to stay on screen.
-        canvas.select(CGRect(x: 400, y: 850, width: 300, height: 40))
-        #expect(canvas.toolbar.frame.maxY == 892)
+        var tools: CGRect { canvas.toolbar.frame }
+        var actions: CGRect { canvas.actions.frame }
+        canvas.select(CGRect(x: 400, y: 400, width: 300, height: 200))
+        #expect(tools.minX == 710 && tools.maxY == 600)
+        #expect(actions.maxX == 700 && actions.minY == 610)
+        // No room on the right: the tools go left.
+        canvas.select(CGRect(x: 1120, y: 400, width: 300, height: 200))
+        #expect(tools.maxX == 1110 && tools.maxY == 600)
+        #expect(actions.maxX == 1420 && actions.minY == 610)
+        // No room below: the actions go above.
+        canvas.select(CGRect(x: 400, y: 600, width: 300, height: 280))
+        #expect(tools.minX == 710 && tools.maxY == 880)
+        #expect(actions.maxX == 700 && actions.maxY == 590)
+        // No room above for the tools: they slide down.
+        canvas.select(CGRect(x: 400, y: 20, width: 300, height: 40))
+        #expect(tools.minX == 710 && tools.minY == 8)
+        // The whole screen: both go inside, with the actions in the corner.
+        canvas.selectEverything()
+        #expect(actions.maxX == 1430 && actions.maxY == 890)
+        #expect(tools.maxX == 1430 && tools.maxY == actions.minY - 6)
     }
 
-    @Test func pickersOpenBesideTheColumnAndStayOnScreen() {
+    @Test func pickersOpenBesideTheColumnAndLeaveItInPlace() {
         let canvas = overlay()
         for picker in [Picker.color, .width] {
-            canvas.select(CGRect(x: 400, y: 200, width: 300, height: 200))
-            canvas.togglePicker(picker)
-            #expect(canvas.toolbar.frame.minX == 710 && canvas.toolbar.frame.width > 100)
-            // Column pushed to the right edge: the picker opens leftwards and the column stays put.
-            canvas.select(CGRect(x: 20, y: 200, width: 1362, height: 200))
-            #expect(canvas.toolbar.frame.maxX == 1432 && canvas.toolbar.frame.width > 100)
-            canvas.togglePicker(picker)
-            #expect(canvas.toolbar.frame.minX == 1392 && canvas.toolbar.frame.width == 40)
+            for (width, opensRight) in [(300.0, true), (980, false)] {
+                canvas.select(CGRect(x: 400, y: 400, width: width, height: 200))
+                let tools = canvas.toolbar.frame, actions = canvas.actions.frame
+                canvas.togglePicker(picker)
+                let panel = canvas.pickerPanel.frame
+                #expect(!canvas.pickerPanel.isHidden && panel.width > 100)
+                #expect(opensRight ? panel.minX == tools.maxX + 6 : panel.maxX == tools.minX - 6)
+                #expect(panel.midY == tools.maxY - Toolbar.rise(of: picker))
+                #expect(canvas.toolbar.frame == tools && canvas.actions.frame == actions)
+                canvas.togglePicker(picker)
+                #expect(canvas.pickerPanel.isHidden)
+            }
         }
     }
 
-    /// The toolbar fits common laptop screens, at the "larger text" setting too.
+    /// Wherever the selection is, on common laptop screens and at the "larger text" setting too.
     @Test(arguments: [(1024, 640), (1440, 900), (1470, 956), (1512, 982), (1710, 1107), (1728, 1117)])
-    func toolbarFitsSmallScreens(width: Int, height: Int) {
+    func barsStayOnScreenAndApart(width: Int, height: Int) async {
         let canvas = overlay(CGSize(width: width, height: height))
-        canvas.selectEverything()
-        #expect(canvas.bounds.contains(canvas.toolbar.frame))
+        let screen = canvas.bounds
+        let xs = stride(from: 0, through: screen.width, by: screen.width / 10)
+        let ys = stride(from: 0, through: screen.height, by: screen.height / 10)
+        func check(_ area: CGRect) {
+            canvas.select(area)
+            let tools = canvas.toolbar.frame, actions = canvas.actions.frame
+            #expect(screen.contains(tools) && screen.contains(actions) && !tools.intersects(actions), "\(area)")
+            for picker in [Picker.color, .width] {
+                canvas.togglePicker(picker)
+                let panel = canvas.pickerPanel.frame
+                #expect(screen.contains(panel) && !panel.intersects(tools) && !panel.intersects(actions), "\(picker) \(area)")
+                canvas.togglePicker(picker)
+            }
+        }
+        for x in xs { for y in ys {
+            // Tests that run at the same time and wait on the clock need the main thread too.
+            await Task.yield()
+            // Small areas everywhere, and everything from this point to the far corner.
+            check(CGRect(x: min(x, screen.width - 10), y: min(y, screen.height - 10), width: 10, height: 10))
+            if x < screen.width, y < screen.height {
+                check(CGRect(x: x, y: y, width: screen.width - x, height: screen.height - y))
+                check(CGRect(x: 0, y: 0, width: screen.width - x, height: screen.height - y))
+            }
+        } }
     }
 
     @Test func dropdownTouchesTheMenuBar() {
