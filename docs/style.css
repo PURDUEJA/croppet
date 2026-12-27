@@ -9,6 +9,7 @@
   --ink: #17202e;
   --slate: #263a52;
   --space: clamp(1.25rem, 4vw, 5rem);
+  --edge: max(var(--space), 50% - 50rem); /* side padding: centers content at 100rem on very wide windows */
   --gap: clamp(4.5rem, 9vw, 9rem);
 }
 * { box-sizing: border-box; }
@@ -31,7 +32,7 @@ a:hover { text-decoration-thickness: 2px; }
 kbd { font: inherit; font-family: -apple-system, system-ui, sans-serif; }
 .skip { position: absolute; left: 1rem; top: -5rem; z-index: 9; padding: .7rem 1rem; background: #fff; }
 .skip:focus { top: 1rem; }
-section { padding: var(--gap) var(--space); }
+section { padding: var(--gap) var(--edge); }
 main > :is(section, .hero) > * { min-width: 0; }
 
 .ts-button {
@@ -70,7 +71,7 @@ html:not([data-os]) .os-switch { display: none; }
   grid-template-areas: "menu menu" "title work" "offer work";
   gap: clamp(1.25rem, 2.2vw, 2.5rem) clamp(2rem, 4vw, 5rem);
   min-height: min(100svh, 62rem);
-  padding: clamp(1.25rem, 2.4vw, 2.5rem) var(--space) var(--space);
+  padding: clamp(1.25rem, 2.4vw, 2.5rem) var(--edge) var(--space);
   background: var(--lemon);
 }
 .menu { grid-area: menu; display: flex; justify-content: space-between; align-items: center; }
@@ -152,7 +153,7 @@ html:not([data-os]) .os-switch { display: none; }
 .words {
   display: flex; flex-wrap: wrap; align-items: center;
   gap: .6em .58em; margin-top: clamp(3rem, 6vw, 6rem);
-  list-style: none; font-size: clamp(3rem, 6.6vw, 8rem); font-weight: 600; line-height: 1.1;
+  list-style: none; font-size: clamp(3rem, 6.6vw, 7.15rem); font-weight: 600; line-height: 1.1;
 }
 .words li { position: relative; isolation: isolate; }
 .words svg { position: absolute; overflow: visible; fill: none; stroke: var(--c); stroke-width: var(--w); stroke-linecap: round; stroke-linejoin: round; }
@@ -204,7 +205,7 @@ pre code { font-size: 1em; overflow-wrap: normal; }
 .questions dl { display: grid; gap: 2rem; }
 .questions dt { font-size: 1.2em; margin-bottom: .3rem; }
 .questions dd { max-width: 38em; }
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 2rem; padding: 2rem var(--space); background: var(--lemon); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 2rem; padding: 2rem var(--edge); background: var(--lemon); }
 
 @media (max-width: 1000px) { .install ol, .command { grid-column: 1 / -1; } .repo { grid-area: auto; grid-column: 1 / -1; } }
 @media (max-width: 760px) {
