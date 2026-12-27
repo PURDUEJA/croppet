@@ -1,4 +1,4 @@
-// The Mac and Windows switches, and a browser copy of Croppet's selection, drawing and toolbar. Sizes match Sources/Croppet.
+// The Windows and Mac switches, and a browser copy of Croppet's selection, drawing and toolbar. Sizes match Sources/Croppet.
 const COLORS = { Red: '#ff3b30', Yellow: '#ffcc00', Green: '#34c759', Blue: '#007aff', White: '#ffffff', Black: '#000000' };
 const SIZES = { Thin: 2, Medium: 4, Thick: 8 };
 const FONT = '-apple-system, system-ui, sans-serif';
@@ -21,15 +21,15 @@ const el = (tag, props = {}, ...children) => {
 const swatch = color => { const s = el('span', { className: 'swatch' }); s.style.background = color; return s; };
 const dot = size => { const s = el('span', { className: 'dot' }); s.style.width = s.style.height = size + 3 + 'px'; return s; };
 
-// MARK: Mac or Windows
-// The page starts on the visitor's own system. Every switch changes the whole page.
+// MARK: Windows or Mac
+// The page starts on the visitor's own system, or Windows if it is neither. Every switch changes the whole page.
 const page = document.documentElement;
 const onWindows = () => page.dataset.os === 'windows';
 const switches = document.querySelectorAll('.os-switch');
 switches.forEach((box, i) => {
   box.setAttribute('role', 'radiogroup');
   box.setAttribute('aria-label', box.dataset.switch + ' for');
-  for (const [os, name] of [['mac', 'Mac'], ['windows', 'Windows']]) {
+  for (const [os, name] of [['windows', 'Windows'], ['mac', 'Mac']]) {
     const input = el('input', { type: 'radio', name: 'os-' + i, value: os, checked: page.dataset.os === os });
     input.onchange = () => {
       const before = box.getBoundingClientRect().top;

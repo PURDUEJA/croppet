@@ -24,7 +24,7 @@ list() {
 
 list feat New
 list 'fix|perf' Fixed
-echo "Download \`Croppet.dmg\` for Mac or \`Croppet.msi\` for Windows. [How to install](https://purdueja.github.io/croppet/#install)"
+echo "Download \`Croppet.msi\` for Windows or \`Croppet.dmg\` for Mac. [How to install](https://purdueja.github.io/croppet/#install)"
 if [[ -n "$PREVIOUS" ]]; then
   echo
   echo "**Full changelog**: $REPO/compare/$PREVIOUS...$TAG"

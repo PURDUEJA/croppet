@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Free screenshot tool for Mac and Windows | Croppet</title>
-<meta name="description" content="Croppet is a free, open source screenshot tool for Mac and Windows. Press a shortcut, select part of the screen, add arrows, boxes and text, then copy.">
+<title>Free screenshot tool for Windows and Mac | Croppet</title>
+<meta name="description" content="Croppet is a free, open source screenshot tool for Windows and Mac. Press a shortcut, select part of the screen, add arrows, boxes and text, then copy.">
 <link rel="canonical" href="https://purdueja.github.io/croppet/">
 <meta name="theme-color" content="#f5d15c">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Croppet">
-<meta property="og:title" content="Croppet, a free screenshot tool for Mac and Windows">
-<meta property="og:description" content="Select part of the screen, draw on it and copy. Open source, for Mac and Windows.">
+<meta property="og:title" content="Croppet, a free screenshot tool for Windows and Mac">
+<meta property="og:description" content="Select part of the screen, draw on it and copy. Open source, for Windows and Mac.">
 <meta property="og:url" content="https://purdueja.github.io/croppet/">
 <meta property="og:image" content="https://purdueja.github.io/croppet/share.png">
 <meta property="og:image:width" content="1200">
@@ -21,19 +21,19 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="preload" href="figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<script>document.documentElement.dataset.os = /Windows/.test(navigator.userAgent) ? 'windows' : 'mac';</script>
+<script>document.documentElement.dataset.os = /Mac/.test(navigator.userAgent) ? 'mac' : 'windows';</script>
 <script src="demo.js" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Croppet",
-  "description": "A free, open source screenshot tool for Mac and Windows. Select part of the screen, mark it up and copy it.",
+  "description": "A free, open source screenshot tool for Windows and Mac. Select part of the screen, mark it up and copy it.",
   "url": "https://purdueja.github.io/croppet/",
   "image": "https://purdueja.github.io/croppet/icon.png",
   "screenshot": ["https://purdueja.github.io/croppet/markup.png", "https://purdueja.github.io/croppet/markup-windows.png"],
   "applicationCategory": "UtilitiesApplication",
-  "operatingSystem": "macOS 14 or later, Windows 10, Windows 11",
+  "operatingSystem": "Windows 10, Windows 11, macOS 14 or later",
   "softwareVersion": "0.7.0",
   "license": "https://github.com/PURDUEJA/croppet/blob/main/LICENSE",
   "downloadUrl": ["https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.dmg", "https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.msi"],
@@ -55,18 +55,18 @@
       <a href="#questions">Questions</a>
     </nav>
   </header>
-  <h1>A free screenshot tool for Mac and Windows</h1>
+  <h1>A free screenshot tool for Windows and Mac</h1>
   <div class="offer">
     <p>Select part of the screen, draw on it and copy. Croppet is open source and stays out of your way until you need it.</p>
     <div class="downloads">
-      <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.dmg">Download for Mac</a>
       <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.msi">Download for Windows</a>
+      <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/latest/download/Croppet.dmg">Download for Mac</a>
     </div>
     <p class="limit">For Windows 10 and 11, and Apple silicon Macs with macOS 14 or later. Your computer warns you the first time, so <a href="#install">follow the install steps</a>.</p>
   </div>
   <div class="work">
-    <img data-for="mac" src="markup.png" width="1920" height="1200" fetchpriority="high" alt="Croppet on a Mac: a selected area with a highlighted title, a red box, an arrow and the words Best week yet, with the tools on the right and undo, save, copy and close below">
-    <img data-for="windows" src="markup-windows.png" width="1920" height="1200" loading="lazy" alt="Croppet on Windows: a selected area with a highlighted title, a red box, an arrow and the words Best week yet, with the tools on the right and undo, save, copy and close below">
+    <img data-for="windows" src="markup-windows.png" width="1920" height="1200" fetchpriority="high" alt="Croppet on Windows: a selected area with a highlighted title, a red box, an arrow and the words Best week yet, with the tools on the right and undo, save, copy and close below">
+    <img data-for="mac" src="markup.png" width="1920" height="1200" loading="lazy" alt="Croppet on a Mac: a selected area with a highlighted title, a red box, an arrow and the words Best week yet, with the tools on the right and undo, save, copy and close below">
     <div class="os-switch" data-switch="Picture"></div>
   </div>
 </div>
@@ -142,7 +142,7 @@
     <div><dt>Internet</dt><dd>Croppet makes no network connections. There is no account and no upload.</dd></div>
     <div><dt>Permission</dt><dd>On a Mac it asks only for Screen Recording, which macOS requires before an app can take a picture of the screen. On Windows it needs no permission.</dd></div>
     <div><dt>Images</dt><dd>They go to your clipboard, or to a file when you choose Save. On Windows, copied screenshots are kept out of clipboard sync.</dd></div>
-    <div><dt>Code</dt><dd>All of it is on GitHub to read, for <a href="https://github.com/PURDUEJA/croppet/tree/main/Sources/Croppet">Mac</a> and <a href="https://github.com/PURDUEJA/croppet/tree/main/windows/Croppet">Windows</a>, under the MIT license.</dd></div>
+    <div><dt>Code</dt><dd>All of it is on GitHub to read, for <a href="https://github.com/PURDUEJA/croppet/tree/main/windows/Croppet">Windows</a> and <a href="https://github.com/PURDUEJA/croppet/tree/main/Sources/Croppet">Mac</a>, under the MIT license.</dd></div>
   </dl>
 </section>
 

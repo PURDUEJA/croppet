@@ -52,9 +52,9 @@ main > :is(section, .hero) > * { min-width: 0; }
 .ts-button:hover { background: #2d435e; }
 .ts-button:active { transform: translateY(1px); }
 
-/* Mac or Windows. Without JavaScript both are shown. */
+/* Windows or Mac. Without JavaScript both are shown. */
 [data-os=mac] [data-for=windows], [data-os=windows] [data-for=mac] { display: none; }
-html:not([data-os]) .hero [data-for=windows] { display: none; }
+html:not([data-os]) .hero [data-for=mac] { display: none; }
 .os-switch { display: flex; width: fit-content; max-width: 100%; padding: 4px; border-radius: .5em; background: #17202e1f; font-size: 1rem; font-weight: 560; }
 html:not([data-os]) .os-switch { display: none; }
 .os-switch label { position: relative; cursor: pointer; }
