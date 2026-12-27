@@ -1,0 +1,379 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace Croppet
+{
+    /// <summary>Drives the real canvas over a plain white 400 by 300 "screen" at 200%. Each public method is one test.</summary>
+    internal sealed class Tests
+    {
+        private readonly ToolState state = new ToolState();
+        private readonly MarkupCanvas canvas;
+
+        [STAThread]
+        private static int Main(string[] options)
+        {
+            Command.Settings = @"Software\Croppet-Tests";
+            if (options.Length > 0 && options[0].Length > 0)
+            {
+                Pictures.Draw(options[0]);
+                return 0;
+            }
+            int failures = 0;
+            foreach (var test in typeof(Tests).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            {
+                Command.ResetAll();
+                try
+                {
+                    test.Invoke(new Tests(), null);
+                    Console.WriteLine("ok      " + test.Name);
+                }
+                catch (TargetInvocationException e)
+                {
+                    failures++;
+                    Console.WriteLine("FAILED  " + test.Name + ": " + e.InnerException);
+                }
+            }
+            Command.ResetAll();
+            return failures;
+        }
+
+        public Tests()
+        {
+            // A blue strip along the top, to catch an upside-down or offset crop.
+            canvas = Screen(400, 300, Paint(800, 600, dc =>
+            {
+                dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 800, 600));
+                dc.DrawRectangle(Brushes.Blue, null, new Rect(0, 0, 800, 40));
+            }));
+        }
+
+        private MarkupCanvas Screen(double width, double height, BitmapSource image)
+        {
+            var screen = new MarkupCanvas(image, state);
+            Lay(screen, width, height);
+            return screen;
+        }
+
+        internal static void Lay(UIElement item, double width, double height)
+        {
+            item.Measure(new Size(width, height));
+            item.Arrange(new Rect(0, 0, width, height));
+            item.UpdateLayout();
+        }
+
+        private MarkupCanvas Blank(double width, double height, double scale = 1)
+        {
+            int w = (int)Math.Round(width * scale), h = (int)Math.Round(height * scale);
+            return Screen(width, height, BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, new byte[w * h * 4], w * 4));
+        }
+
+        internal static BitmapSource Paint(int width, int height, Action<DrawingContext> draw)
+        {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen()) draw(dc);
+            var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            target.Render(visual);
+            return target;
+        }
+
+        private static void Drag(MarkupCanvas on, double x0, double y0, double x1, double y1)
+        {
+            on.Press(new Point(x0, y0));
+            on.DragTo(new Point(x1, y1));
+            on.Release();
+        }
+
+        private void Drag(double x0, double y0, double x1, double y1) { Drag(canvas, x0, y0, x1, y1); }
+
+        private static Color At(BitmapSource image, int x, int y)
+        {
+            var pixel = new byte[4];
+            new FormatConvertedBitmap(image, PixelFormats.Bgr32, null, 0).CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+            return Color.FromRgb(pixel[2], pixel[1], pixel[0]);
+        }
+
+        private static bool IsRed(BitmapSource image, int x, int y)
+        {
+            var c = At(image, x, y);
+            return c.R > 200 && c.G < 128 && c.B < 128;
+        }
+
+        private static int RedPixels(BitmapSource image, int x0, int y0, int x1, int y1)
+        {
+            return Enumerable.Range(x0, x1 - x0).Sum(x => Enumerable.Range(y0, y1 - y0).Count(y => IsRed(image, x, y)));
+        }
+
+        private static void Check(bool ok, string what = "") { if (!ok) throw new Exception("Check failed. " + what); }
+
+        private static void Equal(object actual, object expected)
+        {
+            if (!Equals(actual, expected)) throw new Exception("Expected " + expected + " but got " + actual);
+        }
+
+        // MARK: The same checks as the Mac app
+
+        public void SelectMoveAndResize()
+        {
+            Drag(100, 50, 200, 150);
+            Equal(canvas.Selection, new Rect(100, 50, 100, 100));
+            Drag(150, 120, 170, 130);
+            Equal(canvas.Selection, new Rect(120, 60, 100, 100));
+            Drag(220, 160, 240, 200);
+            Equal(canvas.Selection, new Rect(120, 60, 120, 140));
+            Drag(150, 120, 0, 0);
+            Equal(canvas.Selection.Value.TopLeft, new Point(0, 0));
+        }
+
+        public void CropIsFullResolutionAndRightWayUp()
+        {
+            Drag(50, 0, 150, 60);
+            var picture = canvas.Render();
+            Equal(picture.PixelWidth, 200);
+            Equal(picture.PixelHeight, 120);
+            Equal(Math.Round(picture.Width), 100.0);
+            Check(At(picture, 100, 10).R < 50);
+            Check(At(picture, 100, 100).R > 230);
+        }
+
+        public void EveryShapeLandsWhereItWasDrawn()
+        {
+            Drag(50, 50, 350, 250);
+            foreach (var tool in new[] { Tool.Pen, Tool.Line, Tool.Arrow, Tool.Box, Tool.Ellipse })
+            {
+                state.Tool = tool;
+                Drag(100, 100, 200, 200);
+                // Box and ellipse touch the top edge's midpoint; the rest cross the middle.
+                bool isOutline = tool == Tool.Box || tool == Tool.Ellipse;
+                Check(IsRed(canvas.Render(), 200, isOutline ? 100 : 200), tool.ToString());
+                canvas.Undo();
+                Equal(canvas.Annotations.Count, 0);
+            }
+        }
+
+        public void HighlighterLetsThePictureShowThrough()
+        {
+            Drag(50, 50, 350, 250);
+            state.Tool = Tool.Highlighter;
+            canvas.Press(new Point(100, 100));
+            canvas.DragTo(new Point(200, 100));
+            canvas.DragTo(new Point(100, 100));
+            canvas.Release();
+            var c = At(canvas.Render(), 200, 100);
+            Check(c.R > 240 && c.G > 150 && c.G < 220, c.ToString());
+        }
+
+        public void MarksProtectTheSelection()
+        {
+            Drag(50, 50, 200, 200);
+            state.Tool = Tool.Line;
+            Drag(100, 100, 150, 150);
+            Drag(300, 250, 350, 290);
+            Equal(canvas.Selection, new Rect(50, 50, 150, 150));
+            Equal(canvas.Annotations.Count, 1);
+        }
+
+        public void CopiedPictureIncludesMarkupAndUnfinishedText()
+        {
+            Drag(50, 50, 350, 250);
+            state.Tool = Tool.Box;
+            Drag(100, 100, 200, 200);
+            state.Tool = Tool.Text;
+            canvas.Press(new Point(220, 100));
+            canvas.Editor.Text = "Hi";
+            var menu = canvas.Menu();
+            var copy = (MenuItem)menu.Items[0];
+            Check((string)copy.Header == "Copy" && copy.IsEnabled);
+
+            var data = MarkupCanvas.ClipboardData(canvas.Render());
+            Check(data.GetDataPresent(DataFormats.Bitmap));
+            var picture = BitmapFrame.Create((MemoryStream)data.GetData("PNG"));
+            Equal(picture.PixelWidth, 600);
+            Check(IsRed(picture, 200, 100));
+            Check(RedPixels(picture, 340, 100, 420, 170) > 50);
+            Equal(((MemoryStream)data.GetData("CanUploadToCloudClipboard")).Length, 4L);
+        }
+
+        public void ToolbarSitsRightAndMovesOnlyWithoutRoom()
+        {
+            var screen = Blank(1440, 900);
+            screen.Select(new Rect(400, 200, 300, 200));
+            Equal(screen.ToolbarFrame.Left, 710.0);
+            screen.Select(new Rect(1120, 200, 300, 200));
+            Equal(screen.ToolbarFrame.Right, 1110.0);
+            screen.Select(new Rect(0, 0, 1440, 900));
+            Equal(screen.ToolbarFrame.Right, 1430.0);
+            // Near the bottom it slides up to stay on screen.
+            screen.Select(new Rect(400, 850, 300, 40));
+            Equal(screen.ToolbarFrame.Bottom, 892.0);
+        }
+
+        public void PickersOpenBesideTheColumnAndStayOnScreen()
+        {
+            var screen = Blank(1440, 900);
+            foreach (var picker in new[] { Picker.Color, Picker.Width })
+            {
+                screen.Select(new Rect(400, 200, 300, 200));
+                screen.TogglePicker(picker);
+                Check(screen.ToolbarFrame.Left == 710 && screen.ToolbarFrame.Width > 100);
+                // Column pushed to the right edge: the picker opens leftwards and the column stays put.
+                screen.Select(new Rect(20, 200, 1362, 200));
+                Check(screen.ToolbarFrame.Right == 1432 && screen.ToolbarFrame.Width > 100);
+                screen.TogglePicker(picker);
+                Check(screen.ToolbarFrame.Left == 1392 && screen.ToolbarFrame.Width == 40);
+            }
+        }
+
+        /// <summary>Common screens divided by common scales, down to 1366 by 768 at 175%.</summary>
+        public void ToolbarFitsSmallScreens()
+        {
+            foreach (var size in new[] { new Size(780, 439), new Size(911, 512), new Size(960, 540), new Size(1093, 614), new Size(1280, 720), new Size(1920, 1080), new Size(3840, 2160) })
+            {
+                var screen = Blank(size.Width, size.Height);
+                screen.SelectEverything();
+                Check(new Rect(size).Contains(screen.ToolbarFrame), size.ToString());
+            }
+        }
+
+        public void ShortcutsCanBeChangedAndClashesAreRefused()
+        {
+            using (var hotKey = new HotKey(() => { }))
+            {
+                Check(Dropdown.Assign(ModifierKeys.None, Key.K, Command.Undo, hotKey) != null);
+                Check(Dropdown.Assign(ModifierKeys.Shift, Key.K, Command.Undo, hotKey) != null);
+                Check(Dropdown.Assign(ModifierKeys.Control, Key.C, Command.Undo, hotKey).Contains("Copy"));
+                Equal(Command.Undo.Shortcut.Label, "Ctrl+Z");
+                Equal(Dropdown.Assign(ModifierKeys.None, Key.F6, Command.Undo, hotKey), null);
+                Equal(Dropdown.Assign(ModifierKeys.Alt | ModifierKeys.Shift, Key.K, Command.SelectAll, hotKey), null);
+                Equal(Command.SelectAll.Shortcut.Label, "Alt+Shift+K");
+            }
+            // The new keys work on the overlay, the old ones stop, and the right-click menu shows them.
+            canvas.Perform(ModifierKeys.Alt | ModifierKeys.Shift, Key.K);
+            Equal(canvas.Selection, new Rect(0, 0, 400, 300));
+            state.Tool = Tool.Line;
+            Drag(100, 100, 150, 150);
+            Check(!canvas.Perform(ModifierKeys.Control, Key.Z));
+            Equal(canvas.Annotations.Count, 1);
+            var undo = canvas.Menu().Items.OfType<MenuItem>().First(i => (string)i.Header == "Undo");
+            Equal(undo.InputGestureText, "F6");
+            Check(canvas.Perform(ModifierKeys.None, Key.F6));
+            Equal(canvas.Annotations.Count, 0);
+        }
+
+        // MARK: Checks for Windows only
+
+        public void EveryPixelSurvivesAtEveryScale()
+        {
+            foreach (var scale in new[] { 1, 1.25, 1.5, 1.75, 2, 2.25, 3 })
+            {
+                int w = 600, h = 450, stride = w * 4;
+                var noise = new byte[stride * h];
+                new Random(1).NextBytes(noise);
+                var image = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, noise, stride);
+                var screen = Screen(w / scale, h / scale, image);
+                Drag(screen, 31.3, 17.7, 151.2, 99.9);
+                state.Tool = Tool.Line;
+                Drag(screen, 40, 40, 50, 40);
+                var picture = screen.Render();
+                state.Tool = null;
+                int x0 = (int)Math.Round(31.3 * scale), y0 = (int)Math.Round(17.7 * scale);
+                Equal(picture.PixelWidth, (int)Math.Round(151.2 * scale) - x0);
+                for (int i = 0; i < 40; i++)
+                {
+                    int x = picture.PixelWidth - 1 - i, y = picture.PixelHeight - 1 - i / 2, from = (y + y0) * stride + (x + x0) * 4;
+                    Equal(At(picture, x, y), Color.FromRgb(noise[from + 2], noise[from + 1], noise[from]));
+                }
+            }
+        }
+
+        public void TextStaysPutWhenFinished()
+        {
+            Drag(20, 40, 380, 280);
+            state.Tool = Tool.Text;
+            canvas.Press(new Point(60, 80));
+            canvas.Editor.Text = "Hello\nthere";
+            canvas.UpdateLayout();
+            var box = canvas.Editor;
+            var first = box.TranslatePoint(box.GetRectFromCharacterIndex(0).TopLeft, canvas);
+            canvas.CommitText();
+            var mark = canvas.Annotations[0].Points[0];
+            Check((mark - first).Length < 0.01 && (mark - new Point(60, 80)).Length < 0.6, mark.ToString());
+        }
+
+        public void EscapeFinishesTypingThenCancels()
+        {
+            bool closed = false;
+            canvas.OnClose = () => closed = true;
+            Drag(20, 40, 380, 280);
+            state.Tool = Tool.Text;
+            canvas.Press(new Point(60, 80));
+            canvas.Editor.Text = "Hi";
+            canvas.Perform(ModifierKeys.None, Key.Escape);
+            Check(!closed && canvas.Editor == null && canvas.Annotations.Count == 1);
+            canvas.Perform(ModifierKeys.None, Key.Escape);
+            Check(closed);
+        }
+
+        public void ShortcutsSurviveStorageAndBadSettingsAreIgnored()
+        {
+            foreach (var shortcut in new[] { new Shortcut(ModifierKeys.None, Key.Snapshot), new Shortcut(ModifierKeys.Control | ModifierKeys.Alt, Key.F24), new Shortcut(ModifierKeys.Control, Key.OemComma) })
+            {
+                Command.Save.Shortcut = shortcut;
+                Equal(Command.Save.Shortcut.Label, shortcut.Label);
+            }
+            using (var settings = Registry.CurrentUser.CreateSubKey(Command.Settings))
+                foreach (var bad in new object[] { -1, 0, 0x20000, 0x90041, 0x41, "text", int.MaxValue })
+                {
+                    settings.DeleteValue("shortcut.save", false);
+                    settings.SetValue("shortcut.save", bad);
+                    Equal(Command.Save.Shortcut.Label, "Ctrl+S");
+                }
+        }
+
+        public void DropdownStaysOnScreenBesideTheTaskbar()
+        {
+            var size = new Size(312, 370);
+            foreach (var left in new[] { 0.0, -1920 })
+            {
+                var bottom = new Rect(left, 0, 1920, 1040);
+                var p = Dropdown.Place(new Point(left + 1700, 1060), bottom, size, 16);
+                Equal(p, new Point(left + 1544, 678));
+                p = Dropdown.Place(new Point(left + 1919, 1060), bottom, size, 16);
+                Equal(p.X + size.Width - 16, left + 1912);
+                var top = new Rect(left, 40, 1920, 1040);
+                Equal(Dropdown.Place(new Point(left + 1700, 20), top, size, 16).Y, 32.0);
+                var side = new Rect(left + 62, 0, 1858, 1080);
+                p = Dropdown.Place(new Point(left + 30, 1000), side, size, 16);
+                Equal(p, new Point(left + 54, 718));
+            }
+        }
+
+        public void TrayIconsAreDrawnAtEveryScale()
+        {
+            foreach (var size in new[] { 16, 20, 24, 28, 32, 48 })
+            {
+                var icon = App.TrayIcon(size, true);
+                Equal(icon.Width, size);
+                Native.DestroyIcon(icon.Handle);
+            }
+        }
+
+        public void EveryScreenIsCapturedAtFullSize()
+        {
+            foreach (var picture in App.Pictures())
+            {
+                Equal(picture.Value.PixelWidth, picture.Key.Width);
+                Equal(picture.Value.PixelHeight, picture.Key.Height);
+            }
+        }
+    }
+}

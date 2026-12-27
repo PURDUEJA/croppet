@@ -1,0 +1,534 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Media;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Croppet
+{
+    /// <summary>The layer over the frozen screen: selecting an area, marking it up, producing the final image.</summary>
+    internal sealed class MarkupCanvas : Canvas
+    {
+        private enum DragKind { None, Select, Move, Resize, Draw }
+
+        private readonly BitmapSource image;
+        private readonly ToolState state;
+        /// <summary>Asked before a new selection starts, so another screen can give up its own or refuse.</summary>
+        public Func<bool> MayStartSelection = () => true;
+        public Action OnClose = delegate { };
+        public Action<BitmapSource> OnSave = delegate { };
+
+        public Rect? Selection { get; private set; }
+        public readonly List<Annotation> Annotations = new List<Annotation>();
+        public TextBox Editor { get; private set; }
+        public readonly Toolbar Toolbar;
+        private Picker? picker;
+        private Annotation draft;
+        private DragKind drag;
+        private Point dragStart;
+        private Rect original;
+        private int handle;
+
+        public MarkupCanvas(BitmapSource image, ToolState state)
+        {
+            this.image = image;
+            this.state = state;
+            Background = Brushes.Transparent;  // So clicks land here even where nothing is drawn.
+            Focusable = true;
+            FocusVisualStyle = null;
+            ClipToBounds = true;
+            Toolbar = new Toolbar(state)
+            {
+                Toggle = TogglePicker, Changed = ToolChanged, Undo = Undo, Copy = CopyImage, Save = SaveImage,
+                Close = () => OnClose(), Visibility = Visibility.Collapsed,
+            };
+            SetZIndex(Toolbar, 1);
+            Children.Add(Toolbar);
+            SizeChanged += (s, e) => Refresh();
+        }
+
+        /// <summary>Real pixels for each unit of WPF's coordinates: 1.5 on a screen set to 150%.</summary>
+        private double PixelScale { get { return image.PixelWidth / ActualWidth; } }
+
+        // MARK: Selection
+
+        public void Select(Rect? area)
+        {
+            Selection = area;
+            Refresh();
+        }
+
+        private static readonly Point[] HandleSpots =
+        {
+            new Point(0, 0), new Point(0.5, 0), new Point(1, 0), new Point(0, 0.5),
+            new Point(1, 0.5), new Point(0, 1), new Point(0.5, 1), new Point(1, 1),
+        };
+        private static readonly Cursor[] HandleCursors =
+        {
+            Cursors.SizeNWSE, Cursors.SizeNS, Cursors.SizeNESW, Cursors.SizeWE,
+            Cursors.SizeWE, Cursors.SizeNESW, Cursors.SizeNS, Cursors.SizeNWSE,
+        };
+
+        private static IEnumerable<Point> HandleCenters(Rect r)
+        {
+            return HandleSpots.Select(s => new Point(r.X + r.Width * s.X, r.Y + r.Height * s.Y));
+        }
+
+        private int HandleAt(Point p)
+        {
+            return Selection == null ? -1 : HandleCenters(Selection.Value).ToList()
+                .FindIndex(c => Math.Abs(c.X - p.X) <= 7 && Math.Abs(c.Y - p.Y) <= 7);
+        }
+
+        /// <summary>Keeps a point on the screen and on a whole pixel.</summary>
+        private Point Snap(Point p)
+        {
+            double scale = PixelScale;
+            return new Point(Math.Round(Clamp(p.X, 0, ActualWidth) * scale) / scale, Math.Round(Clamp(p.Y, 0, ActualHeight) * scale) / scale);
+        }
+
+        private static double Clamp(double value, double low, double high) { return Math.Max(low, Math.Min(value, high)); }
+
+        // MARK: Mouse
+
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            Press(e.GetPosition(this));
+            if (drag != DragKind.None) CaptureMouse();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            var p = e.GetPosition(this);
+            if (drag != DragKind.None) DragTo(p);
+            else Cursor = CursorAt(p);
+        }
+
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { ReleaseMouseCapture(); }
+
+        // Also covers a drag cut short, for example by Alt+Tab.
+        protected override void OnLostMouseCapture(MouseEventArgs e) { if (e.OriginalSource == this) Release(); }
+
+        protected override void OnPreviewMouseRightButtonDown(MouseButtonEventArgs e) { e.Handled = true; }
+
+        // Right-clicking while typing should offer to copy the image, not the text.
+        protected override void OnPreviewMouseRightButtonUp(MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            if (drag != DragKind.None || Toolbar.IsMouseOver) return;
+            var menu = Menu();
+            menu.PlacementTarget = this;
+            menu.IsOpen = true;
+        }
+
+        public void Press(Point p)
+        {
+            p = Snap(p);
+            if (picker != null)
+            {
+                picker = null;
+                Refresh();
+                return;
+            }
+            bool wasEditing = Editor != null;
+            CommitText();
+
+            handle = HandleAt(p);
+            dragStart = p;
+            if (handle >= 0)
+            {
+                drag = DragKind.Resize;
+                original = Selection.Value;
+            }
+            else if (Selection != null && Selection.Value.Contains(p))
+            {
+                if (state.Tool == null)
+                {
+                    drag = DragKind.Move;
+                    original = Selection.Value;
+                }
+                else if (state.Tool == Tool.Text)
+                {
+                    if (!wasEditing) BeginText(p);
+                    return;
+                }
+                else
+                {
+                    draft = new Annotation { Tool = state.Tool.Value, Color = state.Color, Width = state.Width, Points = new List<Point> { p } };
+                    drag = DragKind.Draw;
+                }
+            }
+            else if (Annotations.Count == 0 && !wasEditing && MayStartSelection())
+            {
+                Selection = null;
+                drag = DragKind.Select;
+            }
+            Refresh();
+        }
+
+        public void DragTo(Point p)
+        {
+            p = Snap(p);
+            var r = original;
+            switch (drag)
+            {
+                case DragKind.None:
+                    return;
+                case DragKind.Select:
+                    Selection = new Rect(dragStart, p);
+                    break;
+                case DragKind.Move:
+                    Selection = new Rect(Clamp(r.X + p.X - dragStart.X, 0, ActualWidth - r.Width),
+                                         Clamp(r.Y + p.Y - dragStart.Y, 0, ActualHeight - r.Height), r.Width, r.Height);
+                    break;
+                case DragKind.Resize:
+                    var spot = HandleSpots[handle];
+                    Selection = new Rect(new Point(spot.X == 0 ? p.X : r.Left, spot.Y == 0 ? p.Y : r.Top),
+                                         new Point(spot.X == 1 ? p.X : r.Right, spot.Y == 1 ? p.Y : r.Bottom));
+                    break;
+                case DragKind.Draw:
+                    if (draft.Tool != Tool.Pen && draft.Tool != Tool.Highlighter && draft.Points.Count > 1) draft.Points.RemoveAt(1);
+                    draft.Points.Add(p);
+                    break;
+            }
+            Refresh();
+        }
+
+        public void Release()
+        {
+            if (drag == DragKind.None) return;
+            if (draft != null && draft.Points.Count > 1) Annotations.Add(draft);
+            draft = null;
+            drag = DragKind.None;
+            if (Selection != null && (Selection.Value.Width < 3 || Selection.Value.Height < 3)) Selection = null;
+            Refresh();
+        }
+
+        private Cursor CursorAt(Point p)
+        {
+            int over = HandleAt(p);
+            if (over >= 0) return HandleCursors[over];
+            if (Selection != null && Selection.Value.Contains(p))
+            {
+                if (state.Tool == null) return Cursors.SizeAll;
+                if (state.Tool == Tool.Text) return Cursors.IBeam;
+            }
+            return Cursors.Cross;
+        }
+
+        public ContextMenu Menu()
+        {
+            var menu = new ContextMenu { Resources = Look.Styles(Look.AppsAreDark) };
+            Action<string, string, bool, Action> add = (title, keys, enabled, action) =>
+            {
+                var item = new MenuItem { Header = title, InputGestureText = keys, IsEnabled = enabled };
+                item.Click += (s, e) => action();
+                menu.Items.Add(item);
+            };
+            Action line = () => menu.Items.Add(new Separator { Style = (Style)menu.Resources["MenuLine"] });
+            add("Copy", Command.Copy.Shortcut.Label, Selection != null, CopyImage);
+            add("Save…", Command.Save.Shortcut.Label, Selection != null, SaveImage);
+            line();
+            add("Undo", Command.Undo.Shortcut.Label, Annotations.Count > 0 || Editor != null, Undo);
+            add("Select Entire Screen", Command.SelectAll.Shortcut.Label, Annotations.Count == 0, SelectEverything);
+            line();
+            add("Cancel", "Esc", true, () => OnClose());
+            return menu;
+        }
+
+        // MARK: Keyboard
+
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            var modifiers = Keyboard.Modifiers;
+            // While composing Chinese, Japanese or Korean text, Esc and friends belong to the input method.
+            if (e.Key == Key.ImeProcessed && modifiers == ModifierKeys.None) return;
+            // AltGr reaches us as Ctrl+Alt, but while typing it is for characters such as @ and €.
+            if (Editor != null && Keyboard.IsKeyDown(Key.RightAlt)) return;
+            e.Handled = Perform(modifiers, Shortcut.KeyOf(e));
+        }
+
+        // Windows reports Print Screen only when it is let go.
+        protected override void OnPreviewKeyUp(KeyEventArgs e)
+        {
+            if (Shortcut.KeyOf(e) == Key.Snapshot) e.Handled = Perform(Keyboard.Modifiers, Key.Snapshot);
+        }
+
+        public bool Perform(ModifierKeys modifiers, Key key)
+        {
+            if (key == Key.Escape && modifiers == ModifierKeys.None)
+            {
+                if (Editor != null) CommitText();
+                else OnClose();
+                return true;
+            }
+            var shortcut = Shortcut.From(modifiers, key);
+            if (shortcut == null) return false;
+            // While typing, the usual text editing keys come first.
+            if (Editor != null && modifiers == ModifierKeys.Control)
+            {
+                if (key == Key.V || key == Key.A) return false;
+                if ((key == Key.C || key == Key.X) && Editor.SelectionLength > 0) return false;
+            }
+            var command = Command.Using(shortcut);
+            if (command == Command.Copy) CopyImage();
+            else if (command == Command.Save) SaveImage();
+            else if (command == Command.Undo) Undo();
+            else if (command == Command.SelectAll)
+            {
+                if (Annotations.Count == 0 && Editor == null) SelectEverything();
+            }
+            else return false;
+            return true;
+        }
+
+        // MARK: Actions
+
+        public void SelectEverything()
+        {
+            if (MayStartSelection()) Select(new Rect(0, 0, ActualWidth, ActualHeight));
+        }
+
+        /// <summary>While typing, this drops the text being typed; otherwise the last mark.</summary>
+        public void Undo()
+        {
+            if (Editor != null) RemoveEditor();
+            else if (Annotations.Count > 0) Annotations.RemoveAt(Annotations.Count - 1);
+            Refresh();
+        }
+
+        public void CopyImage()
+        {
+            var result = Render();
+            if (result == null) return;
+            try
+            {
+                Clipboard.SetDataObject(ClipboardData(result), true);
+            }
+            catch (ExternalException)  // Another app is holding the clipboard.
+            {
+                SystemSounds.Beep.Play();
+                return;
+            }
+            OnClose();
+        }
+
+        public static DataObject ClipboardData(BitmapSource picture)
+        {
+            var data = new DataObject();
+            data.SetImage(picture);
+            data.SetData("PNG", new MemoryStream(Png(picture)));
+            // Keeps Windows from sending the picture to the user's other devices.
+            data.SetData("CanUploadToCloudClipboard", new MemoryStream(new byte[4]));
+            return data;
+        }
+
+        public void SaveImage()
+        {
+            var result = Render();
+            if (result != null) OnSave(result);
+        }
+
+        public void TogglePicker(Picker kind)
+        {
+            picker = picker == kind ? (Picker?)null : kind;
+            Refresh();
+        }
+
+        private void ToolChanged()
+        {
+            if (state.Tool != Tool.Text) CommitText();
+            if (Editor != null) StyleEditor();
+            Refresh();
+        }
+
+        // MARK: Text
+
+        private void BeginText(Point p)
+        {
+            Editor = new TextBox
+            {
+                AcceptsReturn = true, AcceptsTab = true, IsUndoEnabled = false, Background = null, BorderThickness = new Thickness(0),
+                Padding = new Thickness(0), FontFamily = Annotation.Face.FontFamily, FontWeight = Annotation.Face.Weight,
+                FocusVisualStyle = null, MinWidth = 10,
+            };
+            StyleEditor();
+            Children.Add(Editor);
+            SetLeft(Editor, p.X);
+            SetTop(Editor, p.Y);
+            Editor.UpdateLayout();
+            // The box insets its text slightly; shift it so the text starts where the user clicked.
+            var inset = TextOrigin() - p;
+            SetLeft(Editor, p.X - inset.X);
+            SetTop(Editor, p.Y - inset.Y);
+            Editor.Focus();
+            Refresh();
+        }
+
+        private void StyleEditor()
+        {
+            Editor.FontSize = Annotation.FontSize(state.Width);
+            Editor.Foreground = Editor.CaretBrush = Annotation.Frozen(new SolidColorBrush(state.Color));
+        }
+
+        private Point TextOrigin()
+        {
+            var first = Editor.GetRectFromCharacterIndex(0);
+            return Editor.TranslatePoint(first.IsEmpty ? new Point() : first.TopLeft, this);
+        }
+
+        /// <summary>Turns whatever is being typed into a mark on the image.</summary>
+        public void CommitText()
+        {
+            if (Editor == null) return;
+            if (Editor.Text.Trim().Length > 0)
+            {
+                Editor.UpdateLayout();
+                Annotations.Add(new Annotation
+                {
+                    Tool = Tool.Text, Color = ((SolidColorBrush)Editor.Foreground).Color, Width = state.Width,
+                    Points = new List<Point> { TextOrigin() }, Text = Editor.Text,
+                });
+            }
+            RemoveEditor();
+            Refresh();
+        }
+
+        private void RemoveEditor()
+        {
+            Children.Remove(Editor);
+            Editor = null;
+            Focus();
+        }
+
+        // MARK: Drawing
+
+        /// <summary>Where the toolbar is, picker included.</summary>
+        public Rect ToolbarFrame { get; private set; }
+
+        private void Refresh()
+        {
+            InvalidateVisual();
+            if (Selection == null || drag != DragKind.None || ActualWidth == 0)
+            {
+                Toolbar.Visibility = Visibility.Collapsed;
+                ToolbarFrame = Rect.Empty;
+                return;
+            }
+            // On very small screens the toolbar shrinks to fit.
+            Toolbar.Update(picker, false);
+            double fit = Math.Min(1, (ActualHeight - 16) / Toolbar.Height);
+
+            // Right of the selection; else left of it; else inside its right edge.
+            var s = Selection.Value;
+            double column = Toolbar.ColumnWidth * fit;
+            double x = s.Right + 10;
+            if (x + column > ActualWidth - 8) x = s.Left - column - 10;
+            if (x < 8) x = s.Right - column - 10;
+            if (x + Toolbar.Width * fit > ActualWidth - 8)
+            {
+                Toolbar.Update(picker, true);
+                x -= Toolbar.Width * fit - column;
+            }
+            double width = Toolbar.Width * fit, height = Toolbar.Height * fit;
+            ToolbarFrame = new Rect(x, Math.Max(8, Math.Min(s.Top, ActualHeight - height - 8)), width, height);
+            Toolbar.RenderTransform = new ScaleTransform(fit, fit);
+            SetLeft(Toolbar, ToolbarFrame.X);
+            SetTop(Toolbar, ToolbarFrame.Y);
+            Toolbar.Visibility = Visibility.Visible;
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            var everything = new RectangleGeometry(new Rect(RenderSize));
+            Geometry shade = Selection == null ? (Geometry)everything
+                : new CombinedGeometry(GeometryCombineMode.Exclude, everything, new RectangleGeometry(Selection.Value));
+            dc.DrawGeometry(Look.Brush(0, 0.45), null, shade);
+            if (Selection == null) return;
+            var s = Selection.Value;
+
+            dc.PushClip(new RectangleGeometry(s));
+            foreach (var mark in Annotations) mark.Draw(dc);
+            if (draft != null) draft.Draw(dc);
+            dc.Pop();
+
+            // A whole number of pixels wide, so it stays crisp at every scale.
+            double line = Math.Max(1, Math.Round(PixelScale)) / PixelScale;
+            dc.DrawRectangle(null, Annotation.Pen(Brushes.White, line, PenLineCap.Flat, PenLineJoin.Miter),
+                             new Rect(s.X - line / 2, s.Y - line / 2, s.Width + line, s.Height + line));
+            var ring = Annotation.Pen(Look.Accent, 1);
+            foreach (var c in HandleCenters(s)) dc.DrawEllipse(Brushes.White, ring, c, 4, 4);
+
+            var pixels = PixelRect(s);
+            var label = new FormattedText(pixels.Width + " × " + pixels.Height, System.Globalization.CultureInfo.InvariantCulture,
+                                          FlowDirection.LeftToRight, Annotation.Face, 11, Brushes.White, PixelScale);
+            var box = new Rect(s.X, s.Y < 30 ? s.Y + 8 : s.Y - label.Height - 14, label.Width + 12, label.Height + 6);
+            if (ToolbarFrame.IntersectsWith(box)) box.X = ToolbarFrame.Right + 8;
+            dc.DrawRoundedRectangle(Look.Brush(0, 0.75), null, box, 5, 5);
+            dc.DrawText(label, new Point(box.X + 6, box.Y + 3));
+        }
+
+        // MARK: Output
+
+        private Int32Rect PixelRect(Rect r)
+        {
+            double scale = PixelScale;
+            int x = (int)Math.Round(r.X * scale), y = (int)Math.Round(r.Y * scale);
+            int right = Math.Min(image.PixelWidth, (int)Math.Round(r.Right * scale));
+            int bottom = Math.Min(image.PixelHeight, (int)Math.Round(r.Bottom * scale));
+            return new Int32Rect(x, y, Math.Max(0, right - x), Math.Max(0, bottom - y));
+        }
+
+        /// <summary>The selected area at full resolution with every mark drawn on it.</summary>
+        public BitmapSource Render()
+        {
+            CommitText();
+            if (Selection == null) return null;
+            var area = PixelRect(Selection.Value);
+            if (area.Width == 0 || area.Height == 0) return null;
+
+            BitmapSource result = new CroppedBitmap(image, area);
+            if (Annotations.Count > 0)
+            {
+                var visual = new DrawingVisual();
+                RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
+                using (var dc = visual.RenderOpen())
+                {
+                    dc.DrawImage(result, new Rect(0, 0, area.Width, area.Height));
+                    dc.PushTransform(new MatrixTransform(PixelScale, 0, 0, PixelScale, -area.X, -area.Y));
+                    foreach (var mark in Annotations) mark.Draw(dc);
+                }
+                var target = new RenderTargetBitmap(area.Width, area.Height, 96, 96, PixelFormats.Pbgra32);
+                target.Render(visual);
+                result = target;
+            }
+            // Record the screen's scale, so the picture pastes at the size it appeared.
+            result = new FormatConvertedBitmap(result, PixelFormats.Bgr24, null, 0);
+            int stride = (area.Width * 3 + 3) / 4 * 4;
+            var pixels = new byte[stride * area.Height];
+            result.CopyPixels(pixels, stride, 0);
+            result = BitmapSource.Create(area.Width, area.Height, 96 * PixelScale, 96 * PixelScale, PixelFormats.Bgr24, null, pixels, stride);
+            result.Freeze();
+            return result;
+        }
+
+        public static byte[] Png(BitmapSource picture)
+        {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(picture));
+            using (var file = new MemoryStream())
+            {
+                encoder.Save(file);
+                return file.ToArray();
+            }
+        }
+    }
+}
