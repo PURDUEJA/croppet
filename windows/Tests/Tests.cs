@@ -203,44 +203,90 @@ namespace Croppet
             Equal(((MemoryStream)data.GetData("CanUploadToCloudClipboard")).Length, 4L);
         }
 
-        public void ToolbarSitsRightAndMovesOnlyWithoutRoom()
+        public void BarsMeetAtTheBottomRightCorner()
         {
             var screen = Blank(1440, 900);
-            screen.Select(new Rect(400, 200, 300, 200));
-            Equal(screen.ToolbarFrame.Left, 710.0);
-            screen.Select(new Rect(1120, 200, 300, 200));
-            Equal(screen.ToolbarFrame.Right, 1110.0);
-            screen.Select(new Rect(0, 0, 1440, 900));
-            Equal(screen.ToolbarFrame.Right, 1430.0);
-            // Near the bottom it slides up to stay on screen.
-            screen.Select(new Rect(400, 850, 300, 40));
-            Equal(screen.ToolbarFrame.Bottom, 892.0);
+            Action<double, double, double, double> tools = (left, top, right, bottom) => Equal(screen.ToolsFrame, new Rect(new Point(left, top), new Point(right, bottom)));
+            Action<double, double, double, double> actions = (left, top, right, bottom) => Equal(screen.ActionsFrame, new Rect(new Point(left, top), new Point(right, bottom)));
+            screen.Select(new Rect(400, 400, 300, 200));
+            tools(710, 281, 750, 600);
+            actions(562, 610, 700, 648);
+            // No room on the right: the tools go left.
+            screen.Select(new Rect(1120, 400, 300, 200));
+            tools(1070, 281, 1110, 600);
+            actions(1282, 610, 1420, 648);
+            // No room below: the actions go above.
+            screen.Select(new Rect(400, 600, 300, 280));
+            tools(710, 561, 750, 880);
+            actions(562, 552, 700, 590);
+            // No room above for the tools: they slide down.
+            screen.Select(new Rect(400, 20, 300, 40));
+            tools(710, 8, 750, 327);
+            // The whole screen: both go inside, with the actions in the corner.
+            screen.SelectEverything();
+            tools(1390, 527, 1430, 846);
+            actions(1292, 852, 1430, 890);
         }
 
-        public void PickersOpenBesideTheColumnAndStayOnScreen()
+        public void CloseIsLastInTheRow()
+        {
+            canvas.SelectEverything();
+            var row = (StackPanel)((Border)canvas.Toolbar.Actions).Child;
+            Equal(string.Join(",", row.Children.Cast<Button>().Select(b => ((string)b.ToolTip).Split(' ')[0])), "Undo,Save,Copy,Cancel");
+        }
+
+        public void PickersOpenBesideTheColumnAndLeaveItInPlace()
         {
             var screen = Blank(1440, 900);
             foreach (var picker in new[] { Picker.Color, Picker.Width })
-            {
-                screen.Select(new Rect(400, 200, 300, 200));
-                screen.TogglePicker(picker);
-                Check(screen.ToolbarFrame.Left == 710 && screen.ToolbarFrame.Width > 100);
-                // Column pushed to the right edge: the picker opens leftwards and the column stays put.
-                screen.Select(new Rect(20, 200, 1362, 200));
-                Check(screen.ToolbarFrame.Right == 1432 && screen.ToolbarFrame.Width > 100);
-                screen.TogglePicker(picker);
-                Check(screen.ToolbarFrame.Left == 1392 && screen.ToolbarFrame.Width == 40);
-            }
+                foreach (var width in new[] { 300.0, 980 })
+                {
+                    screen.Select(new Rect(400, 400, width, 200));
+                    Rect tools = screen.ToolsFrame, actions = screen.ActionsFrame;
+                    screen.TogglePicker(picker);
+                    var panel = screen.ChoicesFrame;
+                    Check(panel.Width > 100);
+                    if (width == 300) Equal(panel.Left, tools.Right + 6);
+                    else Equal(panel.Right, tools.Left - 6);
+                    // Level with its button: size is the lowest one, colour the one above.
+                    Equal(panel.Top + panel.Height / 2, tools.Bottom - (picker == Picker.Width ? 20 : 50));
+                    Equal(screen.ToolsFrame, tools);
+                    Equal(screen.ActionsFrame, actions);
+                    screen.TogglePicker(picker);
+                    Check(screen.ChoicesFrame.IsEmpty);
+                }
         }
 
-        /// <summary>Common screens divided by common scales, down to 1366 by 768 at 175%.</summary>
-        public void ToolbarFitsSmallScreens()
+        /// <summary>Wherever the selection is, on common screens divided by common scales, down to 1366 by 768 at 175%, and on tiny ones.</summary>
+        public void BarsStayOnScreenAndApart()
         {
-            foreach (var size in new[] { new Size(780, 439), new Size(911, 512), new Size(960, 540), new Size(1093, 614), new Size(1280, 720), new Size(1920, 1080), new Size(3840, 2160) })
+            foreach (var size in new[] { new Size(400, 300), new Size(640, 360), new Size(1366 / 1.75, 768 / 1.75), new Size(911, 512), new Size(960, 540), new Size(1093, 614), new Size(1280, 720), new Size(1920, 1080), new Size(3840, 2160) })
             {
                 var screen = Blank(size.Width, size.Height);
-                screen.SelectEverything();
-                Check(new Rect(size).Contains(screen.ToolbarFrame), size.ToString());
+                var bounds = new Rect(size);
+                Action<Rect> check = area =>
+                {
+                    screen.Select(area);
+                    Rect tools = screen.ToolsFrame, actions = screen.ActionsFrame;
+                    Check(bounds.Contains(tools) && bounds.Contains(actions) && !tools.IntersectsWith(actions), size + ": " + area);
+                    foreach (var picker in new[] { Picker.Color, Picker.Width })
+                    {
+                        screen.TogglePicker(picker);
+                        var panel = screen.ChoicesFrame;
+                        Check(bounds.Contains(panel) && !panel.IntersectsWith(tools) && !panel.IntersectsWith(actions), size + ": " + picker + " " + area);
+                        screen.TogglePicker(picker);
+                    }
+                };
+                // Small areas everywhere, and everything from this point to the far corner.
+                for (int i = 0; i <= 10; i++)
+                    for (int j = 0; j <= 10; j++)
+                    {
+                        double x = size.Width * i / 10, y = size.Height * j / 10;
+                        check(new Rect(Math.Min(x, size.Width - 10), Math.Min(y, size.Height - 10), 10, 10));
+                        if (i == 10 || j == 10) continue;
+                        check(new Rect(x, y, size.Width - x, size.Height - y));
+                        check(new Rect(0, 0, size.Width - x, size.Height - y));
+                    }
             }
         }
 

@@ -28,12 +28,9 @@ namespace Croppet
 
     internal enum Picker { Color, Width }
 
-    /// <summary>A column of tools. The colour and size buttons open a small picker beside the column.</summary>
+    /// <summary>The column of drawing tools, the row of actions, and the choices for the colour or size button. The canvas places them.</summary>
     internal sealed class Toolbar : Canvas
     {
-        public const double ColumnWidth = 40;
-        private const double Gap = 6;
-
         public Action<Picker> Toggle;
         public Action Changed, Undo, Copy, Save, Close;
 
@@ -51,48 +48,43 @@ namespace Croppet
         private readonly ToolState state;
         private FrameworkElement opener;
 
+        public FrameworkElement Tools { get; private set; }
+        public FrameworkElement Actions { get; private set; }
+        /// <summary>Null while no picker is open.</summary>
+        public FrameworkElement Choices { get; private set; }
+        /// <summary>How far the middle of the button that opened the picker is above the column's bottom edge.</summary>
+        public double Rise { get; private set; }
+
         public Toolbar(ToolState state)
         {
             this.state = state;
             Resources = Look.Styles(true);
-            HorizontalAlignment = HorizontalAlignment.Left;
-            VerticalAlignment = VerticalAlignment.Top;
         }
 
-        /// <summary>Rebuilds the buttons and sets Width and Height to fit them.</summary>
-        public void Update(Picker? picker, bool pickerOnLeft)
+        /// <summary>Rebuilds the buttons and measures them.</summary>
+        public void Update(Picker? picker)
         {
             Children.Clear();
             opener = null;
-            var column = Column(picker);
-            var size = Fit(column);
-            double left = 0, width = size.Width;
-            if (picker != null)
-            {
-                var row = PickerRow(picker.Value);
-                var rowSize = Fit(row);
-                double middle = opener.TranslatePoint(new Point(0, opener.ActualHeight / 2), column).Y;
-                if (pickerOnLeft) left = rowSize.Width + Gap;
-                Put(row, pickerOnLeft ? 0 : size.Width + Gap, middle - rowSize.Height / 2);
-                width += rowSize.Width + Gap;
-            }
-            Put(column, left, 0);
-            Width = width;
-            Height = size.Height;
+            Actions = Fit(ActionRow());
+            Tools = Fit(Column(picker));
+            Choices = picker == null ? null : Fit(PickerRow(picker.Value));
+            if (picker != null) Rise = Tools.ActualHeight - opener.TranslatePoint(new Point(0, opener.ActualHeight / 2), Tools).Y;
         }
 
-        private void Put(UIElement item, double x, double y)
+        public static void Put(UIElement bar, Rect frame, double scale)
         {
-            SetLeft(item, x);
-            SetTop(item, y);
+            bar.RenderTransform = new ScaleTransform(scale, scale);
+            SetLeft(bar, frame.X);
+            SetTop(bar, frame.Y);
         }
 
-        private Size Fit(FrameworkElement item)
+        private FrameworkElement Fit(FrameworkElement item)
         {
             Children.Add(item);
             item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             item.Arrange(new Rect(item.DesiredSize));
-            return item.DesiredSize;
+            return item;
         }
 
         private FrameworkElement Column(Picker? picker)
@@ -104,32 +96,48 @@ namespace Croppet
             add(Line());
             add(Opener(Picker.Color, "Color", Swatch(state.Color), picker));
             add(Opener(Picker.Width, "Size", Dot(state.Width), picker));
-            add(Line());
-            add(Action("Undo (" + Command.Undo.Shortcut.Label + ")", "M8 4 3 9l5 5M4 9h10a6 5.5 0 0 1 0 11h-3", () => Undo()));
-            add(Action("Save (" + Command.Save.Shortcut.Label + ")", "M8 8H5v13h14V8h-3M12 2v13M8 11l4 4 4-4", () => Save()));
-            add(Action("Copy (" + Command.Copy.Shortcut.Label + ")", "M9 3h7l4 4v10H9zM15 3v5h5M9 7H4v14h11v-4", () => Copy()));
-            add(Action("Cancel (Esc)", "M5 5l14 14M19 5 5 19", () => Close()));
             var bar = Bar(column);
-            bar.Width = ColumnWidth;
+            bar.Width = 40;
             return bar;
+        }
+
+        private FrameworkElement ActionRow()
+        {
+            return Row(new[]
+            {
+                Action("Undo (" + Command.Undo.Shortcut.Label + ")", "M8 4 3 9l5 5M4 9h10a6 5.5 0 0 1 0 11h-3", () => Undo()),
+                Action("Save (" + Command.Save.Shortcut.Label + ")", "M8 8H5v13h14V8h-3M12 2v13M8 11l4 4 4-4", () => Save()),
+                Action("Copy (" + Command.Copy.Shortcut.Label + ")", "M9 3h7l4 4v10H9zM15 3v5h5M9 7H4v14h11v-4", () => Copy()),
+                Action("Cancel (Esc)", "M5 5l14 14M19 5 5 19", () => Close()),
+            });
         }
 
         private FrameworkElement PickerRow(Picker picker)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4) };
+            var chips = new List<Button>();
             if (picker == Picker.Color)
                 foreach (var item in ToolState.Colors)
                 {
                     var color = item.Value;
-                    row.Children.Add(Chip(item.Key, state.Color == color, Swatch(color), () => { state.Color = color; Toggle(picker); Changed(); }));
+                    chips.Add(Chip(item.Key, state.Color == color, Swatch(color), () => { state.Color = color; Toggle(picker); Changed(); }));
                 }
             else
                 foreach (var item in ToolState.Widths)
                 {
                     var width = item.Value;
-                    row.Children.Add(Chip(item.Key, state.Width == width, Dot(width), () => { state.Width = width; Toggle(picker); Changed(); }));
+                    chips.Add(Chip(item.Key, state.Width == width, Dot(width), () => { state.Width = width; Toggle(picker); Changed(); }));
                 }
-            foreach (Button chip in row.Children) chip.Margin = new Thickness(1, 0, 1, 0);
+            return Row(chips);
+        }
+
+        private static Border Row(IEnumerable<Button> buttons)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4) };
+            foreach (var button in buttons)
+            {
+                button.Margin = new Thickness(1, 0, 1, 0);
+                row.Children.Add(button);
+            }
             return Bar(row);
         }
 

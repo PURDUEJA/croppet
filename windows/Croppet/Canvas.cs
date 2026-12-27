@@ -440,39 +440,86 @@ namespace Croppet
 
         // MARK: Drawing
 
-        /// <summary>Where the toolbar is, picker included.</summary>
-        public Rect ToolbarFrame { get; private set; }
+        /// <summary>Where each bar is; empty while it is hidden.</summary>
+        public Rect ToolsFrame { get; private set; }
+        public Rect ActionsFrame { get; private set; }
+        public Rect ChoicesFrame { get; private set; }
 
         private void Refresh()
         {
             InvalidateVisual();
-            if (Selection == null || drag != DragKind.None || ActualWidth == 0)
+            ToolsFrame = ActionsFrame = ChoicesFrame = Rect.Empty;
+            bool shown = Selection != null && drag == DragKind.None && ActualWidth > 0;
+            Toolbar.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            if (shown) PlaceBars(Selection.Value);
+        }
+
+        /// <summary>The actions run left from the selection's bottom right corner and the tools run up from it.
+        /// Both move to stay on screen and clear of each other.</summary>
+        private void PlaceBars(Rect s)
+        {
+            const double edge = 8, gap = 10, space = 6;
+            double right = ActualWidth - edge, bottom = ActualHeight - edge;
+            Toolbar.Update(picker);
+            Size row = Toolbar.Actions.DesiredSize, column = Toolbar.Tools.DesiredSize;
+            // On very small screens the bars shrink, so that both fit one above the other.
+            double fit = Math.Min(1, (bottom - edge) / (column.Height + space + row.Height + gap));
+            row = new Size(row.Width * fit, row.Height * fit);
+            column = new Size(column.Width * fit, column.Height * fit);
+
+            // Below the selection; else above it; else inside its bottom edge.
+            double rowRight = s.Right, rowTop = s.Bottom + gap;
+            if (rowTop + row.Height > bottom) rowTop = s.Top - gap - row.Height;
+            if (rowTop < edge)
             {
-                Toolbar.Visibility = Visibility.Collapsed;
-                ToolbarFrame = Rect.Empty;
-                return;
+                rowTop = s.Bottom - gap - row.Height;
+                rowRight -= gap;
             }
-            // On very small screens the toolbar shrinks to fit.
-            Toolbar.Update(picker, false);
-            double fit = Math.Min(1, (ActualHeight - 16) / Toolbar.Height);
+            var actions = new Rect(new Point(Math.Max(edge, Math.Min(rowRight, right) - row.Width), rowTop), row);
+
+            // The first place that is on screen and clear of the actions, else the first.
+            // Fractions of a pixel are let through: sizes are rarely whole numbers at scales such as 175%.
+            var screen = new Rect(new Point(edge - 0.01, edge - 0.01), new Point(right + 0.01, bottom + 0.01));
+            Func<Size, Point[], Rect> pick = (size, places) =>
+            {
+                var frames = places.Select(p => new Rect(p, size)).ToList();
+                int clear = frames.FindIndex(f => screen.Contains(f) && !f.IntersectsWith(actions));
+                return frames[Math.Max(0, clear)];
+            };
 
             // Right of the selection; else left of it; else inside its right edge.
-            var s = Selection.Value;
-            double column = Toolbar.ColumnWidth * fit;
-            double x = s.Right + 10;
-            if (x + column > ActualWidth - 8) x = s.Left - column - 10;
-            if (x < 8) x = s.Right - column - 10;
-            if (x + Toolbar.Width * fit > ActualWidth - 8)
+            double x = s.Right + gap, columnBottom = s.Bottom;
+            if (x + column.Width > right) x = s.Left - gap - column.Width;
+            if (x < edge)
             {
-                Toolbar.Update(picker, true);
-                x -= Toolbar.Width * fit - column;
+                x = s.Right - gap - column.Width;
+                columnBottom -= gap;
             }
-            double width = Toolbar.Width * fit, height = Toolbar.Height * fit;
-            ToolbarFrame = new Rect(x, Math.Max(8, Math.Min(s.Top, ActualHeight - height - 8)), width, height);
-            Toolbar.RenderTransform = new ScaleTransform(fit, fit);
-            SetLeft(Toolbar, ToolbarFrame.X);
-            SetTop(Toolbar, ToolbarFrame.Y);
-            Toolbar.Visibility = Visibility.Visible;
+            double y = Clamp(columnBottom - column.Height, edge, bottom - column.Height);
+            var tools = pick(column, new[]
+            {
+                new Point(x, y),
+                new Point(actions.Right + space, y),
+                new Point(x, actions.Top - space - column.Height),
+                new Point(actions.Left - space - column.Width, y),
+            });
+
+            Toolbar.Put(Toolbar.Actions, ActionsFrame = actions, fit);
+            Toolbar.Put(Toolbar.Tools, ToolsFrame = tools, fit);
+            if (picker == null) return;
+
+            // The picker opens level with its button, to the right if there is room.
+            var panel = new Size(Toolbar.Choices.DesiredSize.Width * fit, Toolbar.Choices.DesiredSize.Height * fit);
+            double level = Clamp(tools.Bottom - Toolbar.Rise * fit - panel.Height / 2, edge, bottom - panel.Height);
+            double side = tools.Right + space;
+            if (side + panel.Width > right) side = tools.Left - space - panel.Width;
+            ChoicesFrame = pick(panel, new[]
+            {
+                new Point(side, level),
+                new Point(side, actions.Top - space - panel.Height),
+                new Point(side, actions.Bottom + space),
+            });
+            Toolbar.Put(Toolbar.Choices, ChoicesFrame, fit);
         }
 
         protected override void OnRender(DrawingContext dc)
@@ -500,8 +547,16 @@ namespace Croppet
             var pixels = PixelRect(s);
             var label = new FormattedText(pixels.Width + " × " + pixels.Height, System.Globalization.CultureInfo.InvariantCulture,
                                           FlowDirection.LeftToRight, Annotation.Face, 11, Brushes.White, PixelScale);
-            var box = new Rect(s.X, s.Y < 30 ? s.Y + 8 : s.Y - label.Height - 14, label.Width + 12, label.Height + 6);
-            if (ToolbarFrame.IntersectsWith(box)) box.X = ToolbarFrame.Right + 8;
+            // Above the selection; else inside it; else beside whichever bar is in the way.
+            var above = new Rect(s.X, s.Y - label.Height - 14, label.Width + 12, label.Height + 6);
+            var inside = Rect.Offset(above, 0, label.Height + 22);
+            var bars = new[] { ToolsFrame, ActionsFrame }.Where(bar => !bar.IsEmpty).ToList();
+            var places = new List<Rect> { above, inside };
+            foreach (var bar in bars)
+                foreach (var left in new[] { bar.Right + 8, bar.Left - 8 - above.Width })
+                    places.Add(new Rect(new Point(left, inside.Y), inside.Size));
+            int clear = places.FindIndex(place => new Rect(RenderSize).Contains(place) && !bars.Any(bar => bar.IntersectsWith(place)));
+            var box = clear < 0 ? inside : places[clear];
             dc.DrawRoundedRectangle(Look.Brush(0, 0.75), null, box, 5, 5);
             dc.DrawText(label, new Point(box.X + 6, box.Y + 3));
         }
