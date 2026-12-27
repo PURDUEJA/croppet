@@ -29,6 +29,8 @@ namespace Croppet
         public TextBox Editor { get; private set; }
         /// <summary>The finished text being changed in the editor. It stays in the list, hidden, until the editor closes.</summary>
         private Annotation edited;
+        /// <summary>Where the text being typed starts, and how far the box insets it.</summary>
+        private double editorX, editorInset;
         public readonly Toolbar Toolbar;
         private Picker? picker;
         private Annotation draft;
@@ -158,7 +160,7 @@ namespace Croppet
                 }
                 else if (state.Tool == Tool.Text)
                 {
-                    var text = Annotations.LastOrDefault(mark => mark.TextBounds.Contains(p));
+                    var text = Annotations.LastOrDefault(mark => mark.TextBounds(Selection.Value.Right).Contains(p));
                     if (text != null) EditText(text, p);
                     else if (!wasEditing) BeginText(p);
                     return;
@@ -361,8 +363,9 @@ namespace Croppet
             {
                 AcceptsReturn = true, AcceptsTab = true, IsUndoEnabled = false, Background = null, BorderThickness = new Thickness(0),
                 Padding = new Thickness(0), FontFamily = Annotation.Face.FontFamily, FontWeight = Annotation.Face.Weight,
-                FocusVisualStyle = null, MinWidth = 10, Text = text,
+                FocusVisualStyle = null, MinWidth = 10, Text = text, TextWrapping = TextWrapping.Wrap,
             };
+            editorX = p.X;
             StyleEditor();
             Children.Add(Editor);
             SetLeft(Editor, p.X);
@@ -372,6 +375,8 @@ namespace Croppet
             var inset = TextOrigin() - p;
             SetLeft(Editor, p.X - inset.X);
             SetTop(Editor, p.Y - inset.Y);
+            editorInset = inset.X;
+            StyleEditor();
             Editor.Focus();
             Refresh();
         }
@@ -395,6 +400,8 @@ namespace Croppet
         private void StyleEditor()
         {
             Editor.FontSize = Annotation.FontSize(state.Width);
+            // Lines break at the right edge of the selection. The box insets its text on both sides.
+            Editor.MaxWidth = Annotation.TextWidth(editorX, Selection.Value.Right, state.Width) + editorInset * 2;
             Editor.Foreground = Editor.CaretBrush = Annotation.Frozen(new SolidColorBrush(state.Color));
         }
 
@@ -479,8 +486,8 @@ namespace Croppet
             var s = Selection.Value;
 
             dc.PushClip(new RectangleGeometry(s));
-            foreach (var mark in Annotations) if (mark != edited) mark.Draw(dc);
-            if (draft != null) draft.Draw(dc);
+            foreach (var mark in Annotations) if (mark != edited) mark.Draw(dc, s.Right);
+            if (draft != null) draft.Draw(dc, s.Right);
             dc.Pop();
 
             // A whole number of pixels wide, so it stays crisp at every scale.
@@ -527,7 +534,7 @@ namespace Croppet
                 {
                     dc.DrawImage(result, new Rect(0, 0, area.Width, area.Height));
                     dc.PushTransform(new MatrixTransform(PixelScale, 0, 0, PixelScale, -area.X, -area.Y));
-                    foreach (var mark in Annotations) mark.Draw(dc);
+                    foreach (var mark in Annotations) mark.Draw(dc, Selection.Value.Right);
                 }
                 var target = new RenderTargetBitmap(area.Width, area.Height, 96, 96, PixelFormats.Pbgra32);
                 target.Render(visual);

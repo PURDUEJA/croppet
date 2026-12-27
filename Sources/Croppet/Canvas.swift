@@ -94,7 +94,7 @@ final class Canvas: NSView, NSTextViewDelegate {
             case nil:
                 drag = .move(from: p, original: selection)
             case .text:
-                if let index = annotations.lastIndex(where: { $0.textRect.contains(p) }) {
+                if let index = annotations.lastIndex(where: { $0.textRect(wrappingAt: selection.maxX).contains(p) }) {
                     editText(index, at: p)
                 } else if !wasEditing {
                     beginText(at: p)
@@ -267,6 +267,10 @@ final class Canvas: NSView, NSTextViewDelegate {
             editor.font = attributes[.font] as? NSFont
             editor.textColor = state.color
             editor.insertionPointColor = state.color
+            // Lines break at the right edge of the selection.
+            let room = Annotation.textWidth(from: editor.frame.minX, to: selection?.maxX ?? bounds.maxX, width: state.width)
+            editor.textContainer?.size.width = room
+            editor.maxSize.width = room
         }
         refresh()
     }
@@ -367,8 +371,8 @@ final class Canvas: NSView, NSTextViewDelegate {
 
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: selection).addClip()
-        for (index, mark) in annotations.enumerated() where index != editedIndex { mark.draw() }
-        draft?.draw()
+        for (index, mark) in annotations.enumerated() where index != editedIndex { mark.draw(wrappingAt: selection.maxX) }
+        draft?.draw(wrappingAt: selection.maxX)
         NSGraphicsContext.restoreGraphicsState()
 
         NSColor.white.setStroke()
@@ -423,7 +427,7 @@ final class Canvas: NSView, NSTextViewDelegate {
 
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
-        annotations.forEach { $0.draw() }
+        annotations.forEach { $0.draw(wrappingAt: selection.maxX) }
         NSGraphicsContext.restoreGraphicsState()
 
         guard let result = ctx.makeImage() else { return nil }

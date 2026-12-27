@@ -127,6 +127,55 @@ struct CanvasTests {
         #expect(canvas.annotations.map(\.text) == ["Second"])
     }
 
+    @Test func textWrapsAtTheSelectionAndFollowsItsEdge() throws {
+        drag(50, 50, 200, 250)
+        state.tool = .text
+        let words = "The quick brown fox jumps over it, supercalifragilisticexpialidocious"
+        canvas.mouseDown(with: mouse(.leftMouseDown, 100, 80))
+        let editor = try #require(canvas.editor)
+        editor.insertText(words, replacementRange: NSRange(location: 0, length: 0))
+        editor.sizeToFit()
+        #expect(editor.frame.maxX <= 200 && editor.frame.height > 60)
+        canvas.commitText()
+        let mark = canvas.annotations[0]
+        #expect(mark.text == words)
+        #expect(mark.textRect(wrappingAt: 200).maxX <= 200)
+
+        // Dragging the edge out puts the words back on fewer lines, and back in on more.
+        let narrow = try #require(canvas.render())
+        func lowestRed(_ rep: NSBitmapImageRep) -> Int {
+            (0..<rep.pixelsHigh).last { y in (0..<rep.pixelsWide).contains { isRed(rep, $0, y) } } ?? 0
+        }
+        drag(200, 250, 390, 250)
+        #expect(canvas.selection?.maxX == 390)
+        let wide = try #require(canvas.render())
+        #expect(lowestRed(wide) < lowestRed(narrow) - 40)
+        drag(390, 250, 200, 250)
+        #expect(lowestRed(try #require(canvas.render())) == lowestRed(narrow))
+    }
+
+    /// Finished text must break into the same lines as it did while typing.
+    @Test func typedAndFinishedTextBreakAlike() throws {
+        state.tool = .text
+        for text in ["The quick brown fox jumps over it ", "One\n\ntwo three four five", "supercalifragilisticexpialidocious is long", "well-known a/b/c, 日本語の文章です。"] {
+            for width in [2, 4, 8] as [CGFloat] {
+                state.width = width
+                for edge in stride(from: CGFloat(105), through: 380, by: 7) {
+                    canvas.select(CGRect(x: 50, y: 20, width: edge - 50, height: 270))
+                    canvas.beginText(at: CGPoint(x: 90, y: 40))
+                    let editor = try #require(canvas.editor)
+                    editor.insertText(text, replacementRange: NSRange(location: 0, length: 0))
+                    editor.sizeToFit()
+                    let typed = editor.frame.height
+                    canvas.commitText()
+                    let finished = canvas.annotations[0].textRect(wrappingAt: edge).height
+                    #expect(abs(typed - finished) <= 2, "\(text) \(width) \(edge): \(typed) \(finished)")
+                    canvas.undo()
+                }
+            }
+        }
+    }
+
     @Test func rightClickCopyIncludesMarkupAndUnfinishedText() throws {
         let board = NSPasteboard.general
         let before = (board.pasteboardItems ?? []).map { old in

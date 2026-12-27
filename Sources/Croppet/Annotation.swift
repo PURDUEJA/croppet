@@ -28,14 +28,22 @@ struct Annotation {
         [.font: NSFont.systemFont(ofSize: 12 + width * 3, weight: .semibold), .foregroundColor: color]
     }
 
-    /// The area the text covers. Empty for every other kind of mark.
-    var textRect: CGRect {
-        guard tool == .text, let origin = points.first else { return .null }
-        return CGRect(origin: origin, size: (text as NSString).size(withAttributes: Self.textAttributes(color: color, width: width)))
+    /// The room for text between where it starts and the edge it wraps at. Never less than one letter.
+    static func textWidth(from x: CGFloat, to edge: CGFloat, width: CGFloat) -> CGFloat {
+        max(edge - x, 12 + width * 3)
     }
 
-    /// Draws into the current graphics context, which must be flipped.
-    func draw() {
+    /// The area the text covers when it wraps at the given edge. Empty for every other kind of mark.
+    func textRect(wrappingAt edge: CGFloat) -> CGRect {
+        guard tool == .text, let origin = points.first else { return .null }
+        let room = CGSize(width: Self.textWidth(from: origin.x, to: edge, width: width), height: .greatestFiniteMagnitude)
+        let size = (text as NSString).boundingRect(
+            with: room, options: .usesLineFragmentOrigin, attributes: Self.textAttributes(color: color, width: width)).size
+        return CGRect(origin: origin, size: CGSize(width: size.width.rounded(.up), height: size.height.rounded(.up)))
+    }
+
+    /// Draws into the current graphics context, which must be flipped. Text wraps at the given edge.
+    func draw(wrappingAt edge: CGFloat) {
         guard let first = points.first, let last = points.last else { return }
         let path = NSBezierPath()
         path.lineWidth = width
@@ -75,7 +83,10 @@ struct Annotation {
         case .ellipse:
             path.appendOval(in: CGRect(from: first, to: last))
         case .text:
-            (text as NSString).draw(at: first, withAttributes: Self.textAttributes(color: color, width: width))
+            let room = CGSize(width: Self.textWidth(from: first.x, to: edge, width: width), height: .greatestFiniteMagnitude)
+            (text as NSString).draw(
+                with: CGRect(origin: first, size: room), options: .usesLineFragmentOrigin,
+                attributes: Self.textAttributes(color: color, width: width))
             return
         }
         path.stroke()

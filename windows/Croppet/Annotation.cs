@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 
 namespace Croppet
@@ -23,23 +23,31 @@ namespace Croppet
 
         public static double FontSize(double width) { return 12 + width * 3; }
 
-        /// <summary>The area the text covers. Empty for every other kind of mark.</summary>
-        public Rect TextBounds
+        /// <summary>The room for text between where it starts and the edge it wraps at. Never less than one letter.</summary>
+        public static double TextWidth(double x, double edge, double width) { return Math.Max(edge - x, FontSize(width)); }
+
+        /// <summary>The area the text covers when it wraps at the given edge. Empty for every other kind of mark.</summary>
+        public Rect TextBounds(double edge)
         {
-            get
+            if (Tool != Tool.Text) return Rect.Empty;
+            return new Rect(Points[0], Block(Brushes.Black, edge).DesiredSize);
+        }
+
+        /// <summary>Breaks lines just as the box does while typing. FormattedText would let long words run past the edge.</summary>
+        private TextBlock Block(Brush brush, double edge)
+        {
+            var block = new TextBlock
             {
-                if (Tool != Tool.Text) return Rect.Empty;
-                var text = Formatted(Brushes.Black);
-                return new Rect(Points[0], new Size(text.WidthIncludingTrailingWhitespace, text.Height));
-            }
+                Text = Text, Foreground = brush, FontFamily = Face.FontFamily, FontWeight = Face.Weight,
+                FontSize = FontSize(Width), TextWrapping = TextWrapping.Wrap,
+            };
+            block.Measure(new Size(TextWidth(Points[0].X, edge, Width), double.PositiveInfinity));
+            block.Arrange(new Rect(block.DesiredSize));
+            return block;
         }
 
-        private FormattedText Formatted(Brush brush)
-        {
-            return new FormattedText(Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, FontSize(Width), brush, 1);
-        }
-
-        public void Draw(DrawingContext dc)
+        /// <summary>Text wraps at the given edge.</summary>
+        public void Draw(DrawingContext dc, double edge)
         {
             Point first = Points.First(), last = Points.Last();
             var brush = Frozen(new SolidColorBrush(Color));
@@ -73,7 +81,9 @@ namespace Croppet
                     dc.DrawEllipse(null, Pen(brush, Width), new Point(r.X + r.Width / 2, r.Y + r.Height / 2), r.Width / 2, r.Height / 2);
                     break;
                 case Tool.Text:
-                    dc.DrawText(Formatted(brush), first);
+                    dc.PushTransform(new TranslateTransform(first.X, first.Y));
+                    dc.DrawDrawing(VisualTreeHelper.GetDrawing(Block(brush, edge)));
+                    dc.Pop();
                     break;
             }
         }

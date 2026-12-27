@@ -354,6 +354,53 @@ namespace Croppet
             Equal(texts(), "Second");
         }
 
+        public void TextWrapsAtTheSelectionAndFollowsItsEdge()
+        {
+            Drag(20, 40, 200, 280);
+            state.Tool = Tool.Text;
+            canvas.Press(new Point(100, 80));
+            canvas.Editor.Text = "The quick brown fox";
+            canvas.UpdateLayout();
+            Check(canvas.Editor.LineCount > 2, "lines: " + canvas.Editor.LineCount);
+            canvas.CommitText();
+            var mark = canvas.Annotations[0];
+            Equal(mark.Text, "The quick brown fox");
+            Check(mark.TextBounds(200).Right <= 200);
+
+            // Dragging the edge out puts the words back on fewer lines, and back in on more.
+            Func<int> reds = () => RedPixels(canvas.Render(), 160, 150, 360, 480);
+            Check(reds() > 50);
+            Drag(200, 280, 390, 280);
+            Equal(canvas.Selection.Value.Right, 390.0);
+            Equal(reds(), 0);
+            Drag(390, 280, 200, 280);
+            Check(reds() > 50);
+        }
+
+        /// <summary>Finished text must break into the same lines as it did while typing.</summary>
+        public void TypedAndFinishedTextBreakAlike()
+        {
+            state.Tool = Tool.Text;
+            var wrong = new System.Collections.Generic.List<string>();
+            foreach (var text in new[] { "The quick brown fox jumps over it ", "One\n\ntwo three four five", "supercalifragilisticexpialidocious is long", "well-known a/b/c, etc" })
+                foreach (var width in new[] { 2.0, 4, 8 })
+                    for (double edge = 105; edge <= 380; edge += 7)
+                    {
+                        state.Width = width;
+                        canvas.Select(new Rect(50, 20, edge - 50, 270));
+                        canvas.Press(new Point(90, 60));
+                        canvas.Editor.Text = text;
+                        canvas.UpdateLayout();
+                        int last = text.Length - 1;
+                        double typed = canvas.Editor.GetRectFromCharacterIndex(last).Bottom - canvas.Editor.GetRectFromCharacterIndex(0).Top;
+                        canvas.CommitText();
+                        double finished = canvas.Annotations[0].TextBounds(edge).Height;
+                        if (Math.Abs(typed - finished) >= 3) wrong.Add(text + " " + width + " " + edge + ": " + typed + " " + finished);
+                        canvas.Undo();
+                    }
+            Check(wrong.Count == 0, wrong.Count + " differ: " + string.Join("; ", wrong.Take(8)));
+        }
+
         public void EscapeFinishesTypingThenCancels()
         {
             bool closed = false;
