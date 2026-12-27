@@ -27,6 +27,8 @@ namespace Croppet
         public Rect? Selection { get; private set; }
         public readonly List<Annotation> Annotations = new List<Annotation>();
         public TextBox Editor { get; private set; }
+        /// <summary>The finished text being changed in the editor. It stays in the list, hidden, until the editor closes.</summary>
+        private Annotation edited;
         public readonly Toolbar Toolbar;
         private Picker? picker;
         private Annotation draft;
@@ -156,7 +158,9 @@ namespace Croppet
                 }
                 else if (state.Tool == Tool.Text)
                 {
-                    if (!wasEditing) BeginText(p);
+                    var text = Annotations.LastOrDefault(mark => mark.TextBounds.Contains(p));
+                    if (text != null) EditText(text, p);
+                    else if (!wasEditing) BeginText(p);
                     return;
                 }
                 else
@@ -296,7 +300,7 @@ namespace Croppet
             if (MayStartSelection()) Select(new Rect(0, 0, ActualWidth, ActualHeight));
         }
 
-        /// <summary>While typing, this drops the text being typed; otherwise the last mark.</summary>
+        /// <summary>While typing, this drops what was typed; otherwise the last mark.</summary>
         public void Undo()
         {
             if (Editor != null) RemoveEditor();
@@ -351,13 +355,13 @@ namespace Croppet
 
         // MARK: Text
 
-        private void BeginText(Point p)
+        private void BeginText(Point p, string text = "")
         {
             Editor = new TextBox
             {
                 AcceptsReturn = true, AcceptsTab = true, IsUndoEnabled = false, Background = null, BorderThickness = new Thickness(0),
                 Padding = new Thickness(0), FontFamily = Annotation.Face.FontFamily, FontWeight = Annotation.Face.Weight,
-                FocusVisualStyle = null, MinWidth = 10,
+                FocusVisualStyle = null, MinWidth = 10, Text = text,
             };
             StyleEditor();
             Children.Add(Editor);
@@ -372,6 +376,22 @@ namespace Croppet
             Refresh();
         }
 
+        /// <summary>Opens finished text for changes, in its own colour and size, with the cursor where the user clicked.</summary>
+        private void EditText(Annotation mark, Point p)
+        {
+            state.Color = mark.Color;
+            state.Width = mark.Width;
+            edited = mark;
+            BeginText(mark.Points[0], mark.Text);
+            Editor.UpdateLayout();
+            var spot = TranslatePoint(p, Editor);
+            int index = Math.Max(0, Editor.GetCharacterIndexFromPoint(spot, true));
+            // That is the letter under the click; past its middle, the cursor goes after it.
+            if (index < mark.Text.Length && mark.Text[index] != '\r' && mark.Text[index] != '\n'
+                && spot.X > (Editor.GetRectFromCharacterIndex(index).X + Editor.GetRectFromCharacterIndex(index, true).X) / 2) index++;
+            Editor.CaretIndex = index;
+        }
+
         private void StyleEditor()
         {
             Editor.FontSize = Annotation.FontSize(state.Width);
@@ -384,17 +404,19 @@ namespace Croppet
             return Editor.TranslatePoint(first.IsEmpty ? new Point() : first.TopLeft, this);
         }
 
-        /// <summary>Turns whatever is being typed into a mark on the image.</summary>
+        /// <summary>Turns whatever is being typed into a mark on the image. Finished text that was emptied is removed.</summary>
         public void CommitText()
         {
             if (Editor == null) return;
+            int index = edited == null ? Annotations.Count : Annotations.IndexOf(edited);
+            if (edited != null) Annotations.RemoveAt(index);
             if (Editor.Text.Trim().Length > 0)
             {
                 Editor.UpdateLayout();
-                Annotations.Add(new Annotation
+                Annotations.Insert(index, new Annotation
                 {
                     Tool = Tool.Text, Color = ((SolidColorBrush)Editor.Foreground).Color, Width = state.Width,
-                    Points = new List<Point> { TextOrigin() }, Text = Editor.Text,
+                    Points = edited == null ? new List<Point> { TextOrigin() } : edited.Points, Text = Editor.Text,
                 });
             }
             RemoveEditor();
@@ -405,6 +427,7 @@ namespace Croppet
         {
             Children.Remove(Editor);
             Editor = null;
+            edited = null;
             Focus();
         }
 
@@ -456,7 +479,7 @@ namespace Croppet
             var s = Selection.Value;
 
             dc.PushClip(new RectangleGeometry(s));
-            foreach (var mark in Annotations) mark.Draw(dc);
+            foreach (var mark in Annotations) if (mark != edited) mark.Draw(dc);
             if (draft != null) draft.Draw(dc);
             dc.Pop();
 

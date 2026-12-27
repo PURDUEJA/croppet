@@ -23,6 +23,22 @@ namespace Croppet
 
         public static double FontSize(double width) { return 12 + width * 3; }
 
+        /// <summary>The area the text covers. Empty for every other kind of mark.</summary>
+        public Rect TextBounds
+        {
+            get
+            {
+                if (Tool != Tool.Text) return Rect.Empty;
+                var text = Formatted(Brushes.Black);
+                return new Rect(Points[0], new Size(text.WidthIncludingTrailingWhitespace, text.Height));
+            }
+        }
+
+        private FormattedText Formatted(Brush brush)
+        {
+            return new FormattedText(Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, FontSize(Width), brush, 1);
+        }
+
         public void Draw(DrawingContext dc)
         {
             Point first = Points.First(), last = Points.Last();
@@ -57,8 +73,7 @@ namespace Croppet
                     dc.DrawEllipse(null, Pen(brush, Width), new Point(r.X + r.Width / 2, r.Y + r.Height / 2), r.Width / 2, r.Height / 2);
                     break;
                 case Tool.Text:
-                    dc.DrawText(new FormattedText(Text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-                                                  Face, FontSize(Width), brush, 1), first);
+                    dc.DrawText(Formatted(brush), first);
                     break;
             }
         }

@@ -85,6 +85,48 @@ struct CanvasTests {
         #expect(canvas.annotations.count == 1)
     }
 
+    @Test func clickingFinishedTextEditsItAgain() throws {
+        drag(50, 50, 350, 250)
+        state.tool = .text
+        func click(_ x: CGFloat, _ y: CGFloat) {
+            canvas.mouseDown(with: mouse(.leftMouseDown, x, y))
+            canvas.mouseUp(with: mouse(.leftMouseUp, x, y))
+        }
+        func write(_ text: String, _ x: CGFloat, _ y: CGFloat) throws {
+            click(x, y)
+            try #require(canvas.editor).insertText(text, replacementRange: NSRange(location: 0, length: 0))
+            canvas.commitText()
+        }
+        try write("First", 100, 100)
+        try write("Second", 100, 180)
+        state.color = .systemBlue
+        state.width = 8
+
+        // It opens in place, in its own colour and size, with the cursor where the click was.
+        click(101, 110)
+        let editor = try #require(canvas.editor)
+        #expect(editor.string == "First" && editor.selectedRange() == NSRange(location: 0, length: 0))
+        #expect(editor.frame.origin == CGPoint(x: 100, y: 100) && editor.textColor == .systemRed && state.width == 4)
+        editor.insertText("My ", replacementRange: editor.selectedRange())
+
+        // Clicking other text finishes this one and opens that one. The order of the marks stays the same.
+        click(101, 190)
+        #expect(canvas.annotations.map(\.text) == ["My First", "Second"])
+        #expect(canvas.annotations[0].points == [CGPoint(x: 100, y: 100)])
+        #expect(canvas.editor?.string == "Second")
+
+        // Undo while editing brings the finished text back as it was.
+        canvas.editor?.string = "Changed"
+        canvas.undo()
+        #expect(canvas.editor == nil && canvas.annotations.map(\.text) == ["My First", "Second"])
+
+        // Emptying the text removes it.
+        click(101, 110)
+        canvas.editor?.string = ""
+        canvas.commitText()
+        #expect(canvas.annotations.map(\.text) == ["Second"])
+    }
+
     @Test func rightClickCopyIncludesMarkupAndUnfinishedText() throws {
         let board = NSPasteboard.general
         let before = (board.pasteboardItems ?? []).map { old in

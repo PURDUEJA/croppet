@@ -9,7 +9,7 @@ Try it in your browser: https://purdueja.github.io/croppet/
 ## What it does
 
 - Captures any area of the screen with shortcuts you choose.
-- Draws freehand lines, straight lines, arrows, boxes, ellipses, highlights and text, in six colours and three sizes.
+- Draws freehand lines, straight lines, arrows, boxes, ellipses, highlights and text, in six colours and three sizes. Click finished text with the text tool to edit it.
 - Copies the marked-up image at full resolution, or saves it as a PNG.
 - Stays out of the way: no window and no Dock or taskbar button, only a small icon.
 

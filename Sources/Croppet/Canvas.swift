@@ -20,6 +20,8 @@ final class Canvas: NSView, NSTextViewDelegate {
     private(set) var selection: CGRect?
     private(set) var annotations: [Annotation] = []
     private(set) var editor: NSTextView?
+    /// The finished text being changed in the editor. It stays in the list, hidden, until the editor closes.
+    private var editedIndex: Int?
     private var draft: Annotation?
     private var drag: Drag?
     private(set) var toolbar: NSHostingView<Toolbar>!
@@ -92,7 +94,11 @@ final class Canvas: NSView, NSTextViewDelegate {
             case nil:
                 drag = .move(from: p, original: selection)
             case .text:
-                if !wasEditing { beginText(at: p) }
+                if let index = annotations.lastIndex(where: { $0.textRect.contains(p) }) {
+                    editText(index, at: p)
+                } else if !wasEditing {
+                    beginText(at: p)
+                }
                 return
             case let tool?:
                 draft = Annotation(tool: tool, color: state.color, width: state.width, points: [p])
@@ -225,7 +231,7 @@ final class Canvas: NSView, NSTextViewDelegate {
         select(bounds)
     }
 
-    /// While typing, this drops the text being typed; otherwise the last mark.
+    /// While typing, this drops what was typed; otherwise the last mark.
     @objc func undo() {
         if editor != nil {
             removeEditor()
@@ -285,14 +291,28 @@ final class Canvas: NSView, NSTextViewDelegate {
         window?.makeFirstResponder(editor)
     }
 
-    /// Turns whatever is being typed into a mark on the image.
+    /// Opens finished text for changes, in its own colour and size, with the cursor where the user clicked.
+    private func editText(_ index: Int, at p: CGPoint) {
+        let mark = annotations[index]
+        state.color = mark.color
+        state.width = mark.width
+        editedIndex = index
+        beginText(at: mark.points[0])
+        guard let editor else { return }
+        editor.string = mark.text
+        editor.sizeToFit()
+        editor.setSelectedRange(NSRange(location: editor.characterIndexForInsertion(at: editor.convert(p, from: self)), length: 0))
+    }
+
+    /// Turns whatever is being typed into a mark on the image. Finished text that was emptied is removed.
     func commitText() {
         guard let editor else { return }
-        if !editor.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            annotations.append(Annotation(
-                tool: .text, color: editor.textColor ?? state.color, width: state.width,
-                points: [editor.frame.origin], text: editor.string))
-        }
+        let isBlank = editor.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let mark = Annotation(
+            tool: .text, color: editor.textColor ?? state.color, width: state.width,
+            points: [editor.frame.origin], text: editor.string)
+        let index = editedIndex ?? annotations.count
+        annotations.replaceSubrange(index..<(editedIndex == nil ? index : index + 1), with: isBlank ? [] : [mark])
         removeEditor()
         refresh()
     }
@@ -300,6 +320,7 @@ final class Canvas: NSView, NSTextViewDelegate {
     private func removeEditor() {
         editor?.removeFromSuperview()
         editor = nil
+        editedIndex = nil
         window?.makeFirstResponder(self)
     }
 
@@ -346,7 +367,7 @@ final class Canvas: NSView, NSTextViewDelegate {
 
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: selection).addClip()
-        annotations.forEach { $0.draw() }
+        for (index, mark) in annotations.enumerated() where index != editedIndex { mark.draw() }
         draft?.draw()
         NSGraphicsContext.restoreGraphicsState()
 

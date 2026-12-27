@@ -309,6 +309,51 @@ namespace Croppet
             Check((mark - first).Length < 0.01 && (mark - new Point(60, 80)).Length < 0.6, mark.ToString());
         }
 
+        public void ClickingFinishedTextEditsItAgain()
+        {
+            Drag(20, 40, 380, 280);
+            state.Tool = Tool.Text;
+            Action<string, double> write = (text, y) =>
+            {
+                canvas.Press(new Point(60, y));
+                canvas.Editor.Text = text;
+                canvas.CommitText();
+            };
+            Func<string> texts = () => string.Join(",", canvas.Annotations.Select(a => a.Text));
+            write("First", 80);
+            write("Second", 180);
+            var red = state.Color;
+            state.Color = Colors.Blue;
+            state.Width = 8;
+
+            // It opens in place, in its own colour and size, with the cursor where the click was.
+            var before = canvas.Annotations[0].Points[0];
+            canvas.Press(new Point(61, 90));
+            Equal(canvas.Editor.Text, "First");
+            Equal(canvas.Editor.CaretIndex, 0);
+            Equal(state.Color, red);
+            Equal(state.Width, 4.0);
+            canvas.Editor.Text = "My First";
+
+            // Clicking other text finishes this one and opens that one. The order of the marks stays the same.
+            canvas.Press(new Point(61, 190));
+            Equal(texts(), "My First,Second");
+            Equal(canvas.Annotations[0].Points[0], before);
+            Equal(canvas.Editor.Text, "Second");
+
+            // Undo while editing brings the finished text back as it was.
+            canvas.Editor.Text = "Changed";
+            canvas.Undo();
+            Check(canvas.Editor == null);
+            Equal(texts(), "My First,Second");
+
+            // Emptying the text removes it.
+            canvas.Press(new Point(61, 90));
+            canvas.Editor.Text = "";
+            canvas.CommitText();
+            Equal(texts(), "Second");
+        }
+
         public void EscapeFinishesTypingThenCancels()
         {
             bool closed = false;

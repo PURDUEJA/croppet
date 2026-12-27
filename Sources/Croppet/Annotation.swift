@@ -28,6 +28,12 @@ struct Annotation {
         [.font: NSFont.systemFont(ofSize: 12 + width * 3, weight: .semibold), .foregroundColor: color]
     }
 
+    /// The area the text covers. Empty for every other kind of mark.
+    var textRect: CGRect {
+        guard tool == .text, let origin = points.first else { return .null }
+        return CGRect(origin: origin, size: (text as NSString).size(withAttributes: Self.textAttributes(color: color, width: width)))
+    }
+
     /// Draws into the current graphics context, which must be flipped.
     func draw() {
         guard let first = points.first, let last = points.last else { return }
