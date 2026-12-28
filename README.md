@@ -141,20 +141,6 @@ scripts/test.sh
 powershell -ExecutionPolicy Bypass -File windows\test.ps1
 ```
 
-### The KLIPY key
-
-GIFs need a KLIPY key, which is not in this repository. Without one, everything else works and the GIF menu says that search is missing.
-
-To try GIFs on a Mac, get a key from [KLIPY](https://partner.klipy.com) and paste it when this asks:
-
-```bash
-scripts/install.sh --ask-key
-```
-
-Later builds can reuse it with `scripts/install.sh --keep-key`. On Windows, put the key in the `KLIPY_KEY` environment variable before running `windows\build.ps1`.
-
-Releases take the key from the repository secret `KLIPYAPIPROD`. The build scrambles it, so searching the app's files does not find it. That does not stop someone determined: any key inside an app can be worked out. If it is misused, replace it with KLIPY and release a new version.
-
 ### Releases
 
 To publish a version, set `VERSION` in `scripts/build.sh`, which both apps use, commit, then push a matching tag such as `v1.2.3`. GitHub tests and builds both and puts them in a draft release that only you can see. Try the downloads, publish the draft, then push `main` to update the website. The release notes list the `feat` and `fix` commits since the last version, so word those for the people who use the app.
