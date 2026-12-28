@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION=0.8.0
+VERSION=0.8.1
 ID=io.github.purdueja.croppet
 APP=build/Croppet.app
 DMG=build/Croppet-$VERSION-Installer.dmg

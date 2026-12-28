@@ -38,11 +38,11 @@ The first time you capture, macOS asks for Screen Recording permission. Turn Cro
 
 ## Check the download
 
-Neither Apple nor Microsoft has checked this app for malware, so only download it from this repository. GitHub builds each release from the code here and signs a record of it. With the [GitHub CLI](https://cli.github.com) you can confirm your copy is that build. Change `0.8.0` to the version you downloaded:
+Neither Apple nor Microsoft has checked this app for malware, so only download it from this repository. GitHub builds each release from the code here and signs a record of it. With the [GitHub CLI](https://cli.github.com) you can confirm your copy is that build. Change `0.8.1` to the version you downloaded:
 
 ```bash
-gh attestation verify Croppet-0.8.0-Installer.msi --repo PURDUEJA/croppet
-gh attestation verify Croppet-0.8.0-Installer.dmg --repo PURDUEJA/croppet
+gh attestation verify Croppet-0.8.1-Installer.msi --repo PURDUEJA/croppet
+gh attestation verify Croppet-0.8.1-Installer.dmg --repo PURDUEJA/croppet
 ```
 
 ## Build it yourself
