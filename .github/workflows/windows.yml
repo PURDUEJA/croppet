@@ -1,0 +1,39 @@
+# Builds and tests the Windows app when a branch with changes to it is pushed, and redraws its pictures.
+# It has no KLIPY key, so the app it makes has no GIF search. Nothing is published.
+name: Windows
+on:
+  push:
+    branches-ignore: [main]
+    paths: ["windows/**", "Resources/**", "docs/samples/**", "scripts/build.sh", ".github/workflows/windows.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: windows\test.ps1
+      - run: windows\build.ps1 -Msi
+        if: ${{ !cancelled() }}
+      - run: windows\test.ps1 -Pictures docs
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: windows
+          path: |
+            build/*.msi
+            docs/*-windows.png
+          retention-days: 7
