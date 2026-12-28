@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The layer over the frozen screen: selecting an area, marking it up, producing the final image.
 final class Canvas: NSView, NSTextViewDelegate {
@@ -8,6 +9,9 @@ final class Canvas: NSView, NSTextViewDelegate {
         case move(from: CGPoint, original: CGRect)
         case resize(handle: Int, original: CGRect)
         case draw
+        case moveGif(Int, from: CGPoint, original: CGRect)
+        /// The corner opposite the one being dragged stays put.
+        case resizeGif(Int, corner: Int, original: CGRect)
     }
 
     let image: CGImage
@@ -15,7 +19,7 @@ final class Canvas: NSView, NSTextViewDelegate {
     /// Asked before a new selection starts, so another screen can give up its own or refuse.
     var mayStartSelection: () -> Bool = { true }
     var onClose: () -> Void = {}
-    var onSave: (NSBitmapImageRep) -> Void = { _ in }
+    var onSave: (Output) -> Void = { _ in }
 
     private(set) var selection: CGRect?
     private(set) var annotations: [Annotation] = []
@@ -24,10 +28,20 @@ final class Canvas: NSView, NSTextViewDelegate {
     private var editedIndex: Int?
     private var draft: Annotation?
     private var drag: Drag?
+    private var export: Task<Void, Never>?
+    private var timer: Timer?
+    private var shownFrames: [Int] = []
     private(set) var toolbar: NSHostingView<Toolbar>!
     private(set) var actions: NSHostingView<ActionBar>!
     private(set) var pickerPanel: NSHostingView<PickerPanel>!
-    private(set) var picker: Picker?
+    private(set) var picker: Picker? {
+        didSet {
+            guard oldValue == .gif, picker != .gif else { return }
+            // Close the picker first, so that clearing its search does not start a new one.
+            pickerPanel.rootView.picker = picker
+            state.gifs.query = ""
+        }
+    }
 
     init(frame: CGRect, image: CGImage, state: ToolState) {
         self.image = image
@@ -47,7 +61,8 @@ final class Canvas: NSView, NSTextViewDelegate {
         pickerPanel = NSHostingView(rootView: PickerPanel(
             state: state,
             toggle: { [weak self] in self?.togglePicker($0) },
-            changed: { [weak self] in self?.toolChanged() }
+            changed: { [weak self] in self?.toolChanged() },
+            addGif: { [weak self] in self?.add($0) }
         ))
         for bar in bars {
             bar.isHidden = true
@@ -73,6 +88,7 @@ final class Canvas: NSView, NSTextViewDelegate {
 
     func select(_ rect: CGRect?) {
         selection = rect
+        if rect == nil { picker = nil }
         refresh()
     }
 
@@ -88,6 +104,80 @@ final class Canvas: NSView, NSTextViewDelegate {
         return handleCenters(selection).firstIndex { abs($0.x - p.x) <= 7 && abs($0.y - p.y) <= 7 }
     }
 
+    // MARK: GIFs
+
+    /// Stickers and emojis that keep still can go in a PNG.
+    private var isMoving: Bool { annotations.contains { $0.clip?.isMoving == true } }
+
+    /// Hundredths of a second, for choosing which frame to show.
+    private var now: Int { Int(CACurrentMediaTime() * 100) }
+
+    private static let gifCorners: [(x: CGFloat, y: CGFloat)] = [(0, 0), (1, 0), (0, 1), (1, 1)]
+
+    private func corner(_ index: Int, of r: CGRect) -> CGPoint {
+        CGPoint(x: r.minX + r.width * Self.gifCorners[index].x, y: r.minY + r.height * Self.gifCorners[index].y)
+    }
+
+    /// The topmost GIF here that can be moved, and its corner if that is what is here.
+    private func gif(at p: CGPoint) -> (index: Int, corner: Int?)? {
+        guard state.tool == nil, let selection, selection.contains(p) else { return nil }
+        for (index, mark) in annotations.enumerated().reversed() where mark.clip != nil {
+            let corner = Self.gifCorners.indices.first {
+                let c = self.corner($0, of: mark.rect)
+                return abs(c.x - p.x) <= 7 && abs(c.y - p.y) <= 7
+            }
+            if corner != nil || mark.rect.contains(p) { return (index, corner) }
+        }
+        return nil
+    }
+
+    /// Puts a GIF in the middle of the selection, ready to be moved.
+    func add(_ clip: GifClip) {
+        guard let selection else { return }
+        commitText()
+        let fit = min(1, selection.width * 0.5 / clip.size.width, selection.height * 0.5 / clip.size.height)
+        let size = CGSize(width: max(clip.size.width * fit, 1), height: max(clip.size.height * fit, 1))
+        annotations.append(Annotation(clip: clip, rect: CGRect(
+            x: selection.midX - size.width / 2, y: selection.midY - size.height / 2, width: size.width, height: size.height)))
+        state.tool = nil
+        picker = nil
+        refresh()
+    }
+
+    @objc private func removeGif(_ item: NSMenuItem) {
+        guard annotations.indices.contains(item.tag), annotations[item.tag].clip != nil else { return }
+        annotations.remove(at: item.tag)
+        refresh()
+    }
+
+    private func updateTimer() {
+        guard isMoving else {
+            timer?.invalidate()
+            timer = nil
+            return
+        }
+        guard timer == nil else { return }
+        let timer = Timer(timeInterval: 1 / 30, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            MainActor.assumeIsolated { self.showNextFrames() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func showNextFrames() {
+        let gifs = annotations.filter { $0.clip != nil }, now = now
+        let frames = gifs.map { $0.clip!.index(at: now) }
+        if frames.count == shownFrames.count {
+            for (index, gif) in gifs.enumerated() where frames[index] != shownFrames[index] {
+                setNeedsDisplay(gif.rect.insetBy(dx: -6, dy: -6))
+            }
+        } else {
+            needsDisplay = true
+        }
+        shownFrames = frames
+    }
+
     private func location(_ event: NSEvent) -> CGPoint {
         let p = convert(event.locationInWindow, from: nil)
         return CGPoint(x: min(max(p.x, 0), bounds.width).rounded(), y: min(max(p.y, 0), bounds.height).rounded())
@@ -96,6 +186,7 @@ final class Canvas: NSView, NSTextViewDelegate {
     // MARK: Mouse
 
     override func mouseDown(with event: NSEvent) {
+        guard export == nil else { return }
         let p = location(event)
         if isOnBar(p) { return }
         if picker != nil {
@@ -107,6 +198,10 @@ final class Canvas: NSView, NSTextViewDelegate {
 
         if let selection, let handle = handle(at: p) {
             drag = .resize(handle: handle, original: selection)
+        } else if let gif = gif(at: p) {
+            let original = annotations[gif.index].rect
+            drag = gif.corner.map { .resizeGif(gif.index, corner: $0, original: original) }
+                ?? .moveGif(gif.index, from: p, original: original)
         } else if let selection, selection.contains(p) {
             switch state.tool {
             case nil:
@@ -144,6 +239,21 @@ final class Canvas: NSView, NSTextViewDelegate {
             selection = CGRect(
                 from: CGPoint(x: spot.x == 0 ? p.x : r.minX, y: spot.y == 0 ? p.y : r.minY),
                 to: CGPoint(x: spot.x == 1 ? p.x : r.maxX, y: spot.y == 1 ? p.y : r.maxY))
+        case .moveGif(let index, let from, let original):
+            guard annotations.indices.contains(index), let selection else { return }
+            // Its middle stays inside the selection, so it can always be picked up again.
+            let x = min(max(original.midX + p.x - from.x, selection.minX), selection.maxX)
+            let y = min(max(original.midY + p.y - from.y, selection.minY), selection.maxY)
+            annotations[index].rect = CGRect(
+                x: x - original.width / 2, y: y - original.height / 2, width: original.width, height: original.height)
+        case .resizeGif(let index, let corner, let original):
+            guard annotations.indices.contains(index) else { return }
+            let spot = Self.gifCorners[corner], fixed = self.corner(3 - corner, of: original)
+            let shape = original.width / original.height
+            let across = spot.x == 1 ? p.x - fixed.x : fixed.x - p.x, down = spot.y == 1 ? p.y - fixed.y : fixed.y - p.y
+            let width = max(across, down * shape, 20, 20 * shape)
+            annotations[index].rect = CGRect(from: fixed, to: CGPoint(
+                x: fixed.x + (spot.x == 1 ? width : -width), y: fixed.y + (spot.y == 1 ? width : -width) / shape))
         case .draw:
             if draft?.tool == .pen || draft?.tool == .highlighter {
                 draft?.points.append(p)
@@ -176,6 +286,13 @@ final class Canvas: NSView, NSTextViewDelegate {
             } else {
                 NSCursor.crosshair.set()
             }
+        } else if let corner = gif(at: p)?.corner {
+            if #available(macOS 15, *) {
+                let positions: [NSCursor.FrameResizePosition] = [.topLeft, .topRight, .bottomLeft, .bottomRight]
+                NSCursor.frameResize(position: positions[corner], directions: .all).set()
+            } else {
+                NSCursor.crosshair.set()
+            }
         } else if let selection, selection.contains(p), state.tool == nil {
             NSCursor.openHand.set()
         } else if let selection, selection.contains(p), state.tool == .text {
@@ -186,6 +303,7 @@ final class Canvas: NSView, NSTextViewDelegate {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
+        guard export == nil else { return nil }
         let menu = NSMenu()
         menu.autoenablesItems = false
         func add(_ title: String, _ action: Selector, _ command: Command?, enabled: Bool = true) {
@@ -198,6 +316,10 @@ final class Canvas: NSView, NSTextViewDelegate {
         add("Save…", #selector(saveImage), .save, enabled: selection != nil)
         menu.addItem(.separator())
         add("Undo", #selector(undo), .undo, enabled: !annotations.isEmpty || editor != nil)
+        if let gif = gif(at: location(event)) {
+            add("Remove Picture", #selector(removeGif), nil)
+            menu.items.last?.tag = gif.index
+        }
         add("Select Entire Screen", #selector(selectEverything), .selectAll, enabled: annotations.isEmpty)
         menu.addItem(.separator())
         add("Cancel", #selector(cancel), nil)
@@ -218,9 +340,13 @@ final class Canvas: NSView, NSTextViewDelegate {
 
     /// The app has no menu bar of its own, so shortcuts are handled here.
     func perform(_ event: NSEvent) -> Bool {
-        guard let shortcut = Shortcut(event: event) else { return false }
-        // While typing, the usual text editing keys come first.
-        if let editor {
+        if event.keyCode == 53, picker == .gif {
+            togglePicker(.gif)
+            return true
+        }
+        guard export == nil, let shortcut = Shortcut(event: event) else { return false }
+        // While typing, on the picture or in the GIF search, the usual text editing keys come first.
+        if let editor = window?.firstResponder as? NSTextView ?? editor {
             let hasSelection = editor.selectedRange().length > 0
             switch shortcut.label {
             case "⌘C" where hasSelection: editor.copy(nil); return true
@@ -251,6 +377,7 @@ final class Canvas: NSView, NSTextViewDelegate {
 
     /// While typing, this drops what was typed; otherwise the last mark.
     @objc func undo() {
+        picker = nil
         if editor != nil {
             removeEditor()
         } else {
@@ -260,6 +387,7 @@ final class Canvas: NSView, NSTextViewDelegate {
     }
 
     @objc func copyImage() {
+        if isMoving { return copyGif() }
         guard let rep = render() else { return }
         let item = NSPasteboardItem()
         if let png = rep.representation(using: .png, properties: [:]) { item.setData(png, forType: .png) }
@@ -269,16 +397,40 @@ final class Canvas: NSView, NSTextViewDelegate {
         onClose()
     }
 
+    /// Closes straight away; the GIF is made while the person gets on with things.
+    private func copyGif() {
+        commitText()
+        guard let picture else { return }
+        guard CopiedGif.copy(picture) else { return NSSound.beep() }
+        onClose()
+    }
+
     @objc func saveImage() {
-        if let rep = render() { onSave(rep) }
+        if isMoving { return exportGif { [weak self] in self?.onSave(Output(data: $0, type: .gif)) } }
+        picker = nil
+        refresh()
+        guard let png = render()?.representation(using: .png, properties: [:]) else { return }
+        onSave(Output(data: png, type: .png))
     }
 
     func togglePicker(_ kind: Picker) {
         picker = picker == kind ? nil : kind
+        if picker == .gif { commitText() }
         refresh()
+        if picker == .gif { focusSearch() }
+    }
+
+    /// Lets the user search without clicking the box. SwiftUI's own way misses the first time, as the panel is still hidden.
+    private func focusSearch() {
+        func field(in view: NSView) -> NSTextField? {
+            (view as? NSTextField).flatMap { $0.isEditable ? $0 : nil } ?? view.subviews.lazy.compactMap(field).first
+        }
+        pickerPanel.layoutSubtreeIfNeeded()
+        if let field = field(in: pickerPanel) { window?.makeFirstResponder(field) }
     }
 
     private func toolChanged() {
+        picker = nil
         if state.tool != .text { commitText() }
         if let editor {
             let attributes = Annotation.textAttributes(color: state.color, width: state.width)
@@ -356,7 +508,10 @@ final class Canvas: NSView, NSTextViewDelegate {
 
     private func refresh() {
         needsDisplay = true
-        guard let s = selection, drag == nil else {
+        updateTimer()
+        // Leaving the GIF search gives the keyboard back.
+        if picker != .gif, editor == nil, let window, window.firstResponder !== self { window.makeFirstResponder(self) }
+        guard let s = selection, drag == nil, export == nil else {
             bars.forEach { $0.isHidden = true }
             return
         }
@@ -429,22 +584,20 @@ final class Canvas: NSView, NSTextViewDelegate {
 
         NSGraphicsContext.saveGraphicsState()
         NSBezierPath(rect: selection).addClip()
-        for (index, mark) in annotations.enumerated() where index != editedIndex { mark.draw(wrappingAt: selection.maxX) }
+        let now = now
+        for (index, mark) in annotations.enumerated() where index != editedIndex { mark.draw(wrappingAt: selection.maxX, at: now) }
         draft?.draw(wrappingAt: selection.maxX)
         NSGraphicsContext.restoreGraphicsState()
+        if state.tool == nil {
+            for mark in annotations where mark.clip != nil { (0..<4).forEach { drawDot(corner($0, of: mark.rect)) } }
+        }
 
         NSColor.white.setStroke()
         NSBezierPath(rect: selection.insetBy(dx: -0.5, dy: -0.5)).stroke()
-        for c in handleCenters(selection) {
-            let dot = NSBezierPath(ovalIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8))
-            NSColor.white.setFill()
-            dot.fill()
-            NSColor.controlAccentColor.setStroke()
-            dot.stroke()
-        }
+        handleCenters(selection).forEach(drawDot)
 
         let px = pixelRect(selection)
-        let label = "\(Int(px.width)) × \(Int(px.height))" as NSString
+        let label = (export == nil ? "\(Int(px.width)) × \(Int(px.height))" : "Making GIF…") as NSString
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.white,
         ]
@@ -465,6 +618,14 @@ final class Canvas: NSView, NSTextViewDelegate {
         label.draw(at: CGPoint(x: box.minX + 6, y: box.minY + 3), withAttributes: attributes)
     }
 
+    private func drawDot(_ c: CGPoint) {
+        let dot = NSBezierPath(ovalIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8))
+        NSColor.white.setFill()
+        dot.fill()
+        NSColor.controlAccentColor.setStroke()
+        dot.stroke()
+    }
+
     // MARK: Output
 
     private func pixelRect(_ r: CGRect) -> CGRect {
@@ -473,32 +634,45 @@ final class Canvas: NSView, NSTextViewDelegate {
             .integral.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
     }
 
-    /// The selected area at full resolution with every mark drawn on it.
+    var picture: Picture? {
+        selection.map {
+            Picture(image: image, area: pixelRect($0), scale: CGFloat(image.width) / bounds.width,
+                    edge: $0.maxX, annotations: annotations)
+        }
+    }
+
+    /// The selected area at full resolution with every mark drawn on it. GIFs show their first frame.
     func render() -> NSBitmapImageRep? {
         commitText()
-        guard let selection else { return nil }
-        let px = pixelRect(selection)
-        let scale = CGFloat(image.width) / bounds.width
-        func context(_ space: CGColorSpace) -> CGContext? {
-            CGContext(data: nil, width: Int(px.width), height: Int(px.height), bitsPerComponent: 8, bytesPerRow: 0,
-                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        }
-        guard let crop = image.cropping(to: px),
-              let ctx = image.colorSpace.flatMap(context) ?? context(CGColorSpace(name: CGColorSpace.sRGB)!)
-        else { return nil }
-        ctx.draw(crop, in: CGRect(origin: .zero, size: px.size))
-        ctx.translateBy(x: -px.minX, y: px.height + px.minY)
-        ctx.scaleBy(x: scale, y: -scale)
-
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
-        annotations.forEach { $0.draw(wrappingAt: selection.maxX) }
-        NSGraphicsContext.restoreGraphicsState()
-
-        guard let result = ctx.makeImage() else { return nil }
+        guard let picture, let result = picture.bitmap() else { return nil }
         let rep = NSBitmapImageRep(cgImage: result)
-        rep.size = CGSize(width: px.width / scale, height: px.height / scale)
+        rep.size = CGSize(width: picture.area.width / picture.scale, height: picture.area.height / picture.scale)
         return rep
+    }
+
+    /// Makes the moving version in the background, then hands it over unless the overlay has closed.
+    private func exportGif(_ done: @escaping (Data) -> Void) {
+        commitText()
+        guard export == nil, let picture else { return }
+        picker = nil
+        export = Task { [weak self] in
+            let work = Task.detached(priority: .userInitiated) { picture.gif() }
+            let data = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            guard let self, !Task.isCancelled else { return }
+            export = nil
+            refresh()
+            if let data { done(data) } else { NSSound.beep() }
+        }
+        refresh()
+    }
+
+    /// Called when the overlay closes.
+    func stop() {
+        export?.cancel()
+        export = nil
+        timer?.invalidate()
+        timer = nil
+        picker = nil
     }
 }
 

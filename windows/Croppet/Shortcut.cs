@@ -18,7 +18,7 @@ namespace Croppet
             SelectAll = new Command("shortcut.selectAll", "Select whole screen", ModifierKeys.Control, Key.A);
         public static readonly Command[] All = { Capture, Copy, Save, Undo, SelectAll };
 
-        /// <summary>Where the shortcuts are kept, for this user only. The tests use a different place.</summary>
+        /// <summary>Where the settings are kept, for this user only. The tests use a different place.</summary>
         public static string Settings = @"Software\Croppet";
 
         public readonly string Name;
@@ -49,7 +49,15 @@ namespace Croppet
             }
         }
 
-        public static void ResetAll() { Registry.CurrentUser.DeleteSubKeyTree(Settings, false); }
+        /// <summary>Puts every shortcut back. The other settings stay.</summary>
+        public static void ResetAll()
+        {
+            using (var settings = Registry.CurrentUser.OpenSubKey(Settings, true))
+                if (settings != null) foreach (var command in All) settings.DeleteValue(command.setting, false);
+        }
+
+        /// <summary>Removes every setting. Used when Croppet is uninstalled.</summary>
+        public static void ForgetEverything() { Registry.CurrentUser.DeleteSubKeyTree(Settings, false); }
 
         /// <summary>The command already using these keys.</summary>
         public static Command Using(Shortcut shortcut)

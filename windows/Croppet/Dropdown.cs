@@ -78,6 +78,18 @@ namespace Croppet
                 login.IsChecked = OpenAtLogin;
             };
 
+            var gifs = new CheckBox { Style = (Style)Resources["Switch"], IsChecked = GifLibrary.Enabled };
+            AutomationProperties.SetName(gifs, "GIFs and stickers");
+            gifs.Click += (s, e) => GifLibrary.Enabled = gifs.IsChecked == true;
+            var about = new TextBlock
+            {
+                Text = "From KLIPY, over the internet. Turn this off to stay offline.", FontSize = 11, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 0),
+            };
+            about.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
+            var gifRow = Sides(new TextBlock { Text = "GIFs and stickers", VerticalAlignment = VerticalAlignment.Center }, gifs);
+            gifRow.Margin = new Thickness(0, 10, 0, 0);
+
             var divider = new Rectangle { Height = 1, Margin = new Thickness(0, 11, 0, 12) };
             divider.SetResourceReference(Shape.FillProperty, "Edge");
 
@@ -88,6 +100,7 @@ namespace Croppet
                 Sides(new TextBlock { Text = "Shortcuts", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 11, 0, 0) }, resetAll),
                 hint, rows, problem, divider,
                 Sides(new TextBlock { Text = "Open at login", VerticalAlignment = VerticalAlignment.Center }, login),
+                gifRow, about,
                 Button("PlainButton", new TextBlock { Text = "Quit Croppet", Margin = new Thickness(0, 11, 0, 0) }, quit),
             }) content.Children.Add(item);
 
@@ -355,7 +368,7 @@ namespace Croppet
             return button;
         }
 
-        private static UIElement Sides(UIElement left, UIElement right)
+        private static FrameworkElement Sides(UIElement left, UIElement right)
         {
             var row = new DockPanel();
             DockPanel.SetDock(right, Dock.Right);

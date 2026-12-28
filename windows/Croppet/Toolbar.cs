@@ -22,17 +22,22 @@ namespace Croppet
         public Tool? Tool;
         public Color Color = Colors[0].Value;
         public double Width = 4;
+        public readonly GifLibrary Gifs;
+
+        public ToolState(GifLibrary gifs = null) { Gifs = gifs ?? new GifLibrary(); }
 
         private static KeyValuePair<string, T> Pair<T>(string name, T value) { return new KeyValuePair<string, T>(name, value); }
     }
 
-    internal enum Picker { Color, Width }
+    internal enum Picker { Color, Width, Gif }
 
-    /// <summary>The column of drawing tools, the row of actions, and the choices for the colour or size button. The canvas places them.</summary>
+    /// <summary>The column of drawing tools, the row of actions, and the choices for the colour, size or GIF button. The canvas places them.</summary>
     internal sealed class Toolbar : Canvas
     {
         public Action<Picker> Toggle;
         public Action Changed, Undo, Copy, Save, Close;
+        public Action<GifClip> AddGif;
+        public readonly GifPicker Gifs;
 
         private static readonly Dictionary<Tool, string> Icons = new Dictionary<Tool, string>
         {
@@ -59,12 +64,15 @@ namespace Croppet
         {
             this.state = state;
             Resources = Look.Styles(true);
+            Gifs = new GifPicker(state.Gifs, Resources, clip => AddGif(clip));
+            SetZIndex(Gifs, 1);
         }
 
         /// <summary>Rebuilds the buttons and measures them.</summary>
         public void Update(Picker? picker)
         {
-            Children.Clear();
+            // The GIF picker stays while it is open, so that what is typed in it is kept.
+            for (int i = Children.Count - 1; i >= 0; i--) if (picker != Picker.Gif || Children[i] != Gifs) Children.RemoveAt(i);
             opener = null;
             Actions = Fit(ActionRow());
             Tools = Fit(Column(picker));
@@ -81,7 +89,7 @@ namespace Croppet
 
         private FrameworkElement Fit(FrameworkElement item)
         {
-            Children.Add(item);
+            if (!Children.Contains(item)) Children.Add(item);
             item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             item.Arrange(new Rect(item.DesiredSize));
             return item;
@@ -93,6 +101,9 @@ namespace Croppet
             Action<UIElement> add = item => column.Children.Add(item);
             add(ToolButton("Move selection", "M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3", null));
             foreach (Tool tool in Enum.GetValues(typeof(Tool))) add(ToolButton(tool.ToString(), Icons[tool], tool));
+            if (GifLibrary.Enabled)
+                add(Opener(Picker.Gif, "GIFs, stickers, emojis and memes",
+                    new TextBlock { Text = "GIF", FontSize = 11, FontWeight = FontWeights.Bold, Foreground = Brushes.White }, picker));
             add(Line());
             add(Opener(Picker.Color, "Color", Swatch(state.Color), picker));
             add(Opener(Picker.Width, "Size", Dot(state.Width), picker));
@@ -114,6 +125,7 @@ namespace Croppet
 
         private FrameworkElement PickerRow(Picker picker)
         {
+            if (picker == Picker.Gif) return Gifs;
             var chips = new List<Button>();
             if (picker == Picker.Color)
                 foreach (var item in ToolState.Colors)
@@ -143,14 +155,7 @@ namespace Croppet
 
         private static Border Bar(UIElement content)
         {
-            var bar = new Border
-            {
-                Background = Look.Brush(0x212121), BorderBrush = Look.Brush(0x424242), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(12), Child = content, Cursor = System.Windows.Input.Cursors.Arrow,
-            };
-            // A click between buttons must not reach the screenshot underneath.
-            bar.MouseLeftButtonDown += (s, e) => e.Handled = true;
-            return bar;
+            return Look.Bar(new Border { Child = content });
         }
 
         private Button Opener(Picker kind, string name, UIElement label, Picker? open)

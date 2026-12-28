@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var monitor: Any?
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
     @State private var problem: String?
+    @AppStorage(GifLibrary.enabledSetting) private var hasGifs = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -48,12 +49,30 @@ struct SettingsView: View {
                     .controlSize(.small)
                     .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
             }
+            gifs
             Button("Quit Croppet") { NSApp.terminate(nil) }.buttonStyle(.plain)
         }
         .padding(14)
         .frame(width: 280)
         .onAppear { if !hotKey.isRegistered { problem = Self.taken(Command.capture.shortcut) } }
         .onDisappear(perform: stopRecording)
+    }
+
+    // MARK: GIFs
+
+    private var gifs: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("GIFs and stickers")
+                Spacer()
+                Toggle("GIFs and stickers", isOn: $hasGifs)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+            }
+            Text("From KLIPY, over the internet. Turn this off to stay offline.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     // MARK: Shortcuts

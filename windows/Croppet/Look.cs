@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -56,6 +57,19 @@ namespace Croppet
         public static Color Color(uint rgb)
         {
             return System.Windows.Media.Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        }
+
+        /// <summary>Makes a border look like the toolbar.</summary>
+        public static Border Bar(Border bar)
+        {
+            bar.Background = Brush(0x212121);
+            bar.BorderBrush = Brush(0x424242);
+            bar.BorderThickness = new Thickness(1);
+            bar.CornerRadius = new CornerRadius(12);
+            bar.Cursor = System.Windows.Input.Cursors.Arrow;
+            // A click between buttons must not reach the screenshot underneath.
+            bar.MouseLeftButtonDown += (s, e) => e.Handled = true;
+            return bar;
         }
 
         /// <summary>A line icon drawn on a 24 by 24 grid.</summary>

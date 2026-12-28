@@ -17,6 +17,9 @@ namespace Croppet
         public double Width;
         public List<Point> Points;
         public string Text = "";
+        /// <summary>A GIF, and where it goes. Null for every mark that is drawn.</summary>
+        public GifClip Clip;
+        public Rect Area;
 
         public static readonly Typeface Face = new Typeface(
             new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
@@ -46,9 +49,14 @@ namespace Croppet
             return block;
         }
 
-        /// <summary>Text wraps at the given edge.</summary>
-        public void Draw(DrawingContext dc, double edge)
+        /// <summary>Text wraps at the given edge. The time picks the frame of a GIF.</summary>
+        public void Draw(DrawingContext dc, double edge, int time = 0)
         {
+            if (Clip != null)
+            {
+                Clip.Draw(dc, Area, time);
+                return;
+            }
             Point first = Points.First(), last = Points.Last();
             var brush = Frozen(new SolidColorBrush(Color));
             switch (Tool)

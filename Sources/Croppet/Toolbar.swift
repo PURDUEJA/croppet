@@ -1,5 +1,6 @@
 import SwiftUI
 
+@MainActor
 final class ToolState: ObservableObject {
     static let colors: [(name: String, color: NSColor)] = [
         ("Red", .systemRed), ("Yellow", .systemYellow), ("Green", .systemGreen),
@@ -10,13 +11,17 @@ final class ToolState: ObservableObject {
     @Published var tool: Tool?
     @Published var color = NSColor.systemRed
     @Published var width: CGFloat = 4
+    let gifs: GifLibrary
+
+    init(gifs: GifLibrary? = nil) { self.gifs = gifs ?? GifLibrary() }
 }
 
-enum Picker { case color, width }
+enum Picker { case color, width, gif }
 
 /// The column of drawing tools.
 struct Toolbar: View {
     @ObservedObject var state: ToolState
+    @AppStorage(GifLibrary.enabledSetting) private var hasGifs = true
     var picker: Picker?
     let toggle: (Picker) -> Void
     let changed: () -> Void
@@ -26,6 +31,7 @@ struct Toolbar: View {
         switch picker {
         case .width: 19
         case .color: 49
+        case .gif: 88
         }
     }
 
@@ -40,6 +46,9 @@ struct Toolbar: View {
                     state.tool = tool
                     changed()
                 }
+            }
+            if hasGifs {
+                opener(.gif, "GIFs, stickers, emojis and memes") { Text("GIF").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
             }
             separator
             opener(.color, "Color") { swatch(state.color) }
@@ -78,12 +87,13 @@ struct ActionBar: View {
     }
 }
 
-/// The choices for the colour or size button, shown beside the column.
+/// The choices for the colour, size or GIF button, shown beside the column.
 struct PickerPanel: View {
     @ObservedObject var state: ToolState
     var picker: Picker?
     let toggle: (Picker) -> Void
     let changed: () -> Void
+    let addGif: (GifClip) -> Void
 
     @ViewBuilder var body: some View {
         switch picker {
@@ -111,6 +121,8 @@ struct PickerPanel: View {
             }
             .padding(5)
             .modifier(Bar())
+        case .gif:
+            GifPicker(library: state.gifs, add: addGif).foregroundStyle(.white).modifier(Bar())
         case nil:
             EmptyView()
         }

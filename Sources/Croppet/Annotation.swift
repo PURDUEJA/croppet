@@ -23,6 +23,27 @@ struct Annotation {
     var width: CGFloat
     var points: [CGPoint]
     var text = ""
+    /// Set when the mark is a GIF. Its points are then two opposite corners, as for a box.
+    var clip: GifClip?
+
+    init(tool: Tool, color: NSColor, width: CGFloat, points: [CGPoint], text: String = "") {
+        self.tool = tool
+        self.color = color
+        self.width = width
+        self.points = points
+        self.text = text
+    }
+
+    init(clip: GifClip, rect: CGRect) {
+        self.init(tool: .box, color: .clear, width: 0, points: [])
+        self.clip = clip
+        self.rect = rect
+    }
+
+    var rect: CGRect {
+        get { CGRect(from: points.first ?? .zero, to: points.last ?? .zero) }
+        set { points = [newValue.origin, CGPoint(x: newValue.maxX, y: newValue.maxY)] }
+    }
 
     static func textAttributes(color: NSColor, width: CGFloat) -> [NSAttributedString.Key: Any] {
         [.font: NSFont.systemFont(ofSize: 12 + width * 3, weight: .semibold), .foregroundColor: color]
@@ -43,8 +64,10 @@ struct Annotation {
     }
 
     /// Draws into the current graphics context, which must be flipped. Text wraps at the given edge.
-    func draw(wrappingAt edge: CGFloat) {
+    /// The time picks the frame of a GIF.
+    func draw(wrappingAt edge: CGFloat, at time: Int = 0) {
         guard let first = points.first, let last = points.last else { return }
+        if let clip { return clip.draw(in: rect, at: time) }
         let path = NSBezierPath()
         path.lineWidth = width
         path.lineCapStyle = .round

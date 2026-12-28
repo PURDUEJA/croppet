@@ -23,6 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isCapturing = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        CopiedGif.clear()
+        UserDefaults.standard.removeObject(forKey: "gifs.key")  // Test versions kept a KLIPY key here.
         hotKey = HotKey { [weak self] in MainActor.assumeIsolated { self?.capture() } }
         _ = hotKey.register(Command.capture.shortcut)  // The dropdown says so if this failed.
 
@@ -117,25 +119,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func closeOverlay() {
-        panels.forEach { $0.close() }
+        panels.forEach {
+            $0.canvas.stop()
+            $0.close()
+        }
         panels = []
         NSCursor.arrow.set()
     }
 
-    private func save(_ rep: NSBitmapImageRep) {
+    private func save(_ output: Output) {
         let key = panels.first(where: \.isKeyWindow)
         panels.forEach { $0.orderOut(nil) }
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         let dialog = NSSavePanel()
-        dialog.allowedContentTypes = [.png]
-        dialog.nameFieldStringValue = "Screenshot \(format.string(from: .now)).png"
+        dialog.allowedContentTypes = [output.type]
+        dialog.nameFieldStringValue = "Screenshot \(format.string(from: .now)).\(output.type.preferredFilenameExtension ?? "png")"
         NSApp.activate()
         if dialog.runModal() == .OK, let url = dialog.url {
             do {
-                guard let png = rep.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
-                try png.write(to: url)
+                try output.data.write(to: url)
                 return closeOverlay()
             } catch {
                 NSAlert(error: error).runModal()

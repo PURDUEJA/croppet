@@ -1,28 +1,31 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Media;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace Croppet
 {
     /// <summary>The layer over the frozen screen: selecting an area, marking it up, producing the final image.</summary>
     internal sealed class MarkupCanvas : Canvas
     {
-        private enum DragKind { None, Select, Move, Resize, Draw }
+        private enum DragKind { None, Select, Move, Resize, Draw, MoveGif, ResizeGif }
 
         private readonly BitmapSource image;
         private readonly ToolState state;
         /// <summary>Asked before a new selection starts, so another screen can give up its own or refuse.</summary>
         public Func<bool> MayStartSelection = () => true;
         public Action OnClose = delegate { };
-        public Action<BitmapSource> OnSave = delegate { };
+        public Action<Output> OnSave = delegate { };
 
         public Rect? Selection { get; private set; }
         public readonly List<Annotation> Annotations = new List<Annotation>();
@@ -38,9 +41,16 @@ namespace Croppet
         private Point dragStart;
         private Rect original;
         private int handle;
+        /// <summary>The GIF being moved or resized.</summary>
+        private Annotation held;
+        /// <summary>Set while a GIF is being made to be saved.</summary>
+        private CancellationTokenSource export;
+        private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+        private List<int> shownFrames = new List<int>();
 
         public MarkupCanvas(BitmapSource image, ToolState state)
         {
+            if (image.CanFreeze) image.Freeze();  // So that other threads can use it.
             this.image = image;
             this.state = state;
             Background = Brushes.Transparent;  // So clicks land here even where nothing is drawn.
@@ -50,11 +60,12 @@ namespace Croppet
             Toolbar = new Toolbar(state)
             {
                 Toggle = TogglePicker, Changed = ToolChanged, Undo = Undo, Copy = CopyImage, Save = SaveImage,
-                Close = () => OnClose(), Visibility = Visibility.Collapsed,
+                Close = () => OnClose(), AddGif = Add, Visibility = Visibility.Collapsed,
             };
             SetZIndex(Toolbar, 1);
             Children.Add(Toolbar);
             SizeChanged += (s, e) => Refresh();
+            timer.Tick += (s, e) => ShowNextFrames();
         }
 
         /// <summary>Real pixels for each unit of WPF's coordinates: 1.5 on a screen set to 150%.</summary>
@@ -65,6 +76,7 @@ namespace Croppet
         public void Select(Rect? area)
         {
             Selection = area;
+            if (area == null) picker = null;
             Refresh();
         }
 
@@ -99,6 +111,81 @@ namespace Croppet
 
         private static double Clamp(double value, double low, double high) { return Math.Max(low, Math.Min(value, high)); }
 
+        // MARK: GIFs
+
+        private static readonly Stopwatch Clock = Stopwatch.StartNew();
+
+        /// <summary>Hundredths of a second, for choosing which frame to show.</summary>
+        public static int Now { get { return (int)(Clock.ElapsedMilliseconds / 10); } }
+
+        /// <summary>Stickers and emojis that keep still can go in a PNG.</summary>
+        private bool IsMoving { get { return Annotations.Any(mark => mark.Clip != null && mark.Clip.IsMoving); } }
+
+        private static readonly Point[] GifCorners = { new Point(0, 0), new Point(1, 0), new Point(0, 1), new Point(1, 1) };
+        private static readonly Cursor[] GifCursors = { Cursors.SizeNWSE, Cursors.SizeNESW, Cursors.SizeNESW, Cursors.SizeNWSE };
+
+        private static Point Corner(int index, Rect r)
+        {
+            return new Point(r.X + r.Width * GifCorners[index].X, r.Y + r.Height * GifCorners[index].Y);
+        }
+
+        /// <summary>The topmost GIF here that can be moved, and its corner if that is what is here, else -1.</summary>
+        private Annotation GifAt(Point p, out int corner)
+        {
+            corner = -1;
+            if (state.Tool != null || Selection == null || !Selection.Value.Contains(p)) return null;
+            foreach (var mark in Annotations.Where(m => m.Clip != null).Reverse())
+            {
+                corner = Enumerable.Range(0, 4).Select(i => Corner(i, mark.Area)).ToList()
+                    .FindIndex(c => Math.Abs(c.X - p.X) <= 7 && Math.Abs(c.Y - p.Y) <= 7);
+                if (corner >= 0 || mark.Area.Contains(p)) return mark;
+            }
+            return null;
+        }
+
+        /// <summary>Puts a GIF in the middle of the selection, ready to be moved.</summary>
+        public void Add(GifClip clip)
+        {
+            if (Selection == null) return;
+            CommitText();
+            var s = Selection.Value;
+            double fit = Math.Min(1, Math.Min(s.Width * 0.5 / clip.Size.Width, s.Height * 0.5 / clip.Size.Height));
+            var size = new Size(Math.Max(clip.Size.Width * fit, 1), Math.Max(clip.Size.Height * fit, 1));
+            Annotations.Add(new Annotation
+            {
+                Clip = clip, Area = new Rect(new Point(s.X + (s.Width - size.Width) / 2, s.Y + (s.Height - size.Height) / 2), size),
+            });
+            state.Tool = null;
+            picker = null;
+            Refresh();
+        }
+
+        private void ShowNextFrames()
+        {
+            if (PresentationSource.FromVisual(this) == null) timer.Stop();  // The overlay has closed.
+            int now = Now;
+            var frames = Annotations.Where(mark => mark.Clip != null).Select(mark => mark.Clip.IndexAt(now)).ToList();
+            if (!frames.SequenceEqual(shownFrames)) InvalidateVisual();
+            shownFrames = frames;
+        }
+
+        /// <summary>Called when the overlay closes.</summary>
+        public void Stop()
+        {
+            if (export != null) export.Cancel();
+            export = null;
+            timer.Stop();
+            picker = null;
+            if (Toolbar.Gifs.IsOpen) Toolbar.Gifs.Close();
+        }
+
+        /// <summary>Gives the keyboard to whatever is being typed in, else to the shortcuts.</summary>
+        public void TakeKeyboard()
+        {
+            if (Toolbar.Gifs.IsOpen) Toolbar.Gifs.Search.Focus();
+            else if (Editor == null) Focus();
+        }
+
         // MARK: Mouse
 
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
@@ -127,13 +214,15 @@ namespace Croppet
         {
             e.Handled = true;
             if (drag != DragKind.None || Toolbar.IsMouseOver) return;
-            var menu = Menu();
+            if (export != null) return;
+            var menu = Menu(e.GetPosition(this));
             menu.PlacementTarget = this;
             menu.IsOpen = true;
         }
 
         public void Press(Point p)
         {
+            if (export != null) return;
             p = Snap(p);
             if (picker != null)
             {
@@ -146,10 +235,19 @@ namespace Croppet
 
             handle = HandleAt(p);
             dragStart = p;
+            int corner;
+            var gif = GifAt(p, out corner);
             if (handle >= 0)
             {
                 drag = DragKind.Resize;
                 original = Selection.Value;
+            }
+            else if (gif != null)
+            {
+                held = gif;
+                original = gif.Area;
+                handle = corner;
+                drag = corner < 0 ? DragKind.MoveGif : DragKind.ResizeGif;
             }
             else if (Selection != null && Selection.Value.Contains(p))
             {
@@ -199,6 +297,20 @@ namespace Croppet
                     Selection = new Rect(new Point(spot.X == 0 ? p.X : r.Left, spot.Y == 0 ? p.Y : r.Top),
                                          new Point(spot.X == 1 ? p.X : r.Right, spot.Y == 1 ? p.Y : r.Bottom));
                     break;
+                case DragKind.MoveGif:
+                    // Its middle stays inside the selection, so it can always be picked up again.
+                    var s = Selection.Value;
+                    double x = Clamp(r.X + r.Width / 2 + p.X - dragStart.X, s.Left, s.Right);
+                    double y = Clamp(r.Y + r.Height / 2 + p.Y - dragStart.Y, s.Top, s.Bottom);
+                    held.Area = new Rect(x - r.Width / 2, y - r.Height / 2, r.Width, r.Height);
+                    break;
+                case DragKind.ResizeGif:
+                    var corner = GifCorners[handle];
+                    var still = Corner(3 - handle, r);
+                    double shape = r.Width / r.Height, across = corner.X == 1 ? p.X - still.X : still.X - p.X, down = corner.Y == 1 ? p.Y - still.Y : still.Y - p.Y;
+                    double width = Math.Max(Math.Max(across, down * shape), Math.Max(20, 20 * shape));
+                    held.Area = new Rect(still, new Point(still.X + (corner.X == 1 ? width : -width), still.Y + (corner.Y == 1 ? width : -width) / shape));
+                    break;
                 case DragKind.Draw:
                     if (draft.Tool != Tool.Pen && draft.Tool != Tool.Highlighter && draft.Points.Count > 1) draft.Points.RemoveAt(1);
                     draft.Points.Add(p);
@@ -212,6 +324,7 @@ namespace Croppet
             if (drag == DragKind.None) return;
             if (draft != null && draft.Points.Count > 1) Annotations.Add(draft);
             draft = null;
+            held = null;
             drag = DragKind.None;
             if (Selection != null && (Selection.Value.Width < 3 || Selection.Value.Height < 3)) Selection = null;
             Refresh();
@@ -221,6 +334,8 @@ namespace Croppet
         {
             int over = HandleAt(p);
             if (over >= 0) return HandleCursors[over];
+            int corner;
+            if (GifAt(p, out corner) != null && corner >= 0) return GifCursors[corner];
             if (Selection != null && Selection.Value.Contains(p))
             {
                 if (state.Tool == null) return Cursors.SizeAll;
@@ -229,7 +344,8 @@ namespace Croppet
             return Cursors.Cross;
         }
 
-        public ContextMenu Menu()
+        /// <summary>The point is where the click was, to offer removing a GIF there.</summary>
+        public ContextMenu Menu(Point? at = null)
         {
             var menu = new ContextMenu { Resources = Look.Styles(Look.AppsAreDark) };
             Action<string, string, bool, Action> add = (title, keys, enabled, action) =>
@@ -243,6 +359,14 @@ namespace Croppet
             add("Save…", Command.Save.Shortcut.Label, Selection != null, SaveImage);
             line();
             add("Undo", Command.Undo.Shortcut.Label, Annotations.Count > 0 || Editor != null, Undo);
+            int corner;
+            var gif = at == null ? null : GifAt(at.Value, out corner);
+            if (gif != null)
+                add("Remove Picture", "", true, () =>
+                {
+                    Annotations.Remove(gif);
+                    Refresh();
+                });
             add("Select Entire Screen", Command.SelectAll.Shortcut.Label, Annotations.Count == 0, SelectEverything);
             line();
             add("Cancel", "Esc", true, () => OnClose());
@@ -257,7 +381,7 @@ namespace Croppet
             // While composing Chinese, Japanese or Korean text, Esc and friends belong to the input method.
             if (e.Key == Key.ImeProcessed && modifiers == ModifierKeys.None) return;
             // AltGr reaches us as Ctrl+Alt, but while typing it is for characters such as @ and €.
-            if (Editor != null && Keyboard.IsKeyDown(Key.RightAlt)) return;
+            if (TypingIn != null && Keyboard.IsKeyDown(Key.RightAlt)) return;
             e.Handled = Perform(modifiers, Shortcut.KeyOf(e));
         }
 
@@ -267,21 +391,27 @@ namespace Croppet
             if (Shortcut.KeyOf(e) == Key.Snapshot) e.Handled = Perform(Keyboard.Modifiers, Key.Snapshot);
         }
 
+        /// <summary>The box being typed in, on the picture or in the GIF search.</summary>
+        private TextBox TypingIn { get { return Editor ?? (Toolbar.Gifs.Search.IsKeyboardFocused ? Toolbar.Gifs.Search : null); } }
+
         public bool Perform(ModifierKeys modifiers, Key key)
         {
             if (key == Key.Escape && modifiers == ModifierKeys.None)
             {
-                if (Editor != null) CommitText();
+                if (picker == Picker.Gif) TogglePicker(Picker.Gif);
+                else if (Editor != null) CommitText();
                 else OnClose();
                 return true;
             }
+            if (export != null) return false;
             var shortcut = Shortcut.From(modifiers, key);
             if (shortcut == null) return false;
+            var typing = TypingIn;
             // While typing, the usual text editing keys come first.
-            if (Editor != null && modifiers == ModifierKeys.Control)
+            if (typing != null && modifiers == ModifierKeys.Control)
             {
                 if (key == Key.V || key == Key.A) return false;
-                if ((key == Key.C || key == Key.X) && Editor.SelectionLength > 0) return false;
+                if ((key == Key.C || key == Key.X) && typing.SelectionLength > 0) return false;
             }
             var command = Command.Using(shortcut);
             if (command == Command.Copy) CopyImage();
@@ -305,6 +435,7 @@ namespace Croppet
         /// <summary>While typing, this drops what was typed; otherwise the last mark.</summary>
         public void Undo()
         {
+            picker = null;
             if (Editor != null) RemoveEditor();
             else if (Annotations.Count > 0) Annotations.RemoveAt(Annotations.Count - 1);
             Refresh();
@@ -312,11 +443,14 @@ namespace Croppet
 
         public void CopyImage()
         {
-            var result = Render();
-            if (result == null) return;
+            CommitText();
+            var picture = Picture;
+            if (picture == null) return;
             try
             {
-                Clipboard.SetDataObject(ClipboardData(result), true);
+                // A GIF is copied at once, and made while the person gets on with things.
+                if (IsMoving) CopiedGif.Copy(picture);
+                else Clipboard.SetDataObject(ClipboardData(Render()), true);
             }
             catch (ExternalException)  // Another app is holding the clipboard.
             {
@@ -338,18 +472,47 @@ namespace Croppet
 
         public void SaveImage()
         {
+            if (IsMoving)
+            {
+                SaveGif();
+                return;
+            }
+            picker = null;
+            Refresh();
             var result = Render();
-            if (result != null) OnSave(result);
+            if (result != null) OnSave(new Output(Png(result), "png"));
+        }
+
+        /// <summary>Makes the moving version in the background, then hands it over unless the overlay has closed.</summary>
+        private async void SaveGif()
+        {
+            CommitText();
+            var picture = Picture;
+            if (export != null || picture == null) return;
+            picker = null;
+            var stop = export = new CancellationTokenSource();
+            Refresh();
+            var data = await picture.MakeGif(stop.Token);
+            if (stop.IsCancellationRequested) return;
+            export = null;
+            Refresh();
+            if (data != null) OnSave(new Output(data, "gif"));
+            else SystemSounds.Beep.Play();
         }
 
         public void TogglePicker(Picker kind)
         {
             picker = picker == kind ? (Picker?)null : kind;
+            if (picker == Picker.Gif) CommitText();
             Refresh();
+            if (picker != Picker.Gif) return;
+            // Lets the user search without clicking the box.
+            Toolbar.Gifs.Search.Focus();
         }
 
         private void ToolChanged()
         {
+            picker = null;
             if (state.Tool != Tool.Text) CommitText();
             if (Editor != null) StyleEditor();
             Refresh();
@@ -448,8 +611,19 @@ namespace Croppet
         private void Refresh()
         {
             InvalidateVisual();
+            if (timer.IsEnabled != IsMoving) timer.IsEnabled = IsMoving;
+            if (Toolbar.Gifs.IsOpen != (picker == Picker.Gif))
+            {
+                if (picker == Picker.Gif) Toolbar.Gifs.Open();
+                else
+                {
+                    // Leaving the GIF search gives the keyboard back.
+                    if (Toolbar.Gifs.IsKeyboardFocusWithin) Focus();
+                    Toolbar.Gifs.Close();
+                }
+            }
             ToolsFrame = ActionsFrame = ChoicesFrame = Rect.Empty;
-            bool shown = Selection != null && drag == DragKind.None && ActualWidth > 0;
+            bool shown = Selection != null && drag == DragKind.None && export == null && ActualWidth > 0;
             Toolbar.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
             if (shown) PlaceBars(Selection.Value);
         }
@@ -509,8 +683,9 @@ namespace Croppet
             if (picker == null) return;
 
             // The picker opens level with its button, to the right if there is room.
+            fit = Math.Min(fit, (bottom - edge) / Toolbar.Choices.DesiredSize.Height);
             var panel = new Size(Toolbar.Choices.DesiredSize.Width * fit, Toolbar.Choices.DesiredSize.Height * fit);
-            double level = Clamp(tools.Bottom - Toolbar.Rise * fit - panel.Height / 2, edge, bottom - panel.Height);
+            double level = Clamp(tools.Bottom - Toolbar.Rise * tools.Height / Toolbar.Tools.DesiredSize.Height - panel.Height / 2, edge, bottom - panel.Height);
             double side = tools.Right + space;
             if (side + panel.Width > right) side = tools.Left - space - panel.Width;
             ChoicesFrame = pick(panel, new[]
@@ -532,8 +707,9 @@ namespace Croppet
             if (Selection == null) return;
             var s = Selection.Value;
 
+            int now = Now;
             dc.PushClip(new RectangleGeometry(s));
-            foreach (var mark in Annotations) if (mark != edited) mark.Draw(dc, s.Right);
+            foreach (var mark in Annotations) if (mark != edited) mark.Draw(dc, s.Right, now);
             if (draft != null) draft.Draw(dc, s.Right);
             dc.Pop();
 
@@ -542,10 +718,13 @@ namespace Croppet
             dc.DrawRectangle(null, Annotation.Pen(Brushes.White, line, PenLineCap.Flat, PenLineJoin.Miter),
                              new Rect(s.X - line / 2, s.Y - line / 2, s.Width + line, s.Height + line));
             var ring = Annotation.Pen(Look.Accent, 1);
+            if (state.Tool == null)
+                foreach (var mark in Annotations.Where(m => m.Clip != null))
+                    for (int i = 0; i < 4; i++) dc.DrawEllipse(Brushes.White, ring, Corner(i, mark.Area), 4, 4);
             foreach (var c in HandleCenters(s)) dc.DrawEllipse(Brushes.White, ring, c, 4, 4);
 
             var pixels = PixelRect(s);
-            var label = new FormattedText(pixels.Width + " × " + pixels.Height, System.Globalization.CultureInfo.InvariantCulture,
+            var label = new FormattedText(export == null ? pixels.Width + " × " + pixels.Height : "Making GIF…", System.Globalization.CultureInfo.InvariantCulture,
                                           FlowDirection.LeftToRight, Annotation.Face, 11, Brushes.White, PixelScale);
             // Above the selection; else inside it; else beside whichever bar is in the way.
             var above = new Rect(s.X, s.Y - label.Height - 14, label.Width + 12, label.Height + 6);
@@ -572,29 +751,26 @@ namespace Croppet
             return new Int32Rect(x, y, Math.Max(0, right - x), Math.Max(0, bottom - y));
         }
 
-        /// <summary>The selected area at full resolution with every mark drawn on it.</summary>
+        /// <summary>What is selected now, with copies of the marks. Null when nothing is.</summary>
+        private Picture Picture
+        {
+            get
+            {
+                if (Selection == null) return null;
+                var area = PixelRect(Selection.Value);
+                if (area.Width == 0 || area.Height == 0) return null;
+                return new Picture { Image = image, Area = area, Scale = PixelScale, Edge = Selection.Value.Right, Annotations = Annotations.ToList() };
+            }
+        }
+
+        /// <summary>The selected area at full resolution with every mark drawn on it. GIFs show their first frame.</summary>
         public BitmapSource Render()
         {
             CommitText();
-            if (Selection == null) return null;
-            var area = PixelRect(Selection.Value);
-            if (area.Width == 0 || area.Height == 0) return null;
-
-            BitmapSource result = new CroppedBitmap(image, area);
-            if (Annotations.Count > 0)
-            {
-                var visual = new DrawingVisual();
-                RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
-                using (var dc = visual.RenderOpen())
-                {
-                    dc.DrawImage(result, new Rect(0, 0, area.Width, area.Height));
-                    dc.PushTransform(new MatrixTransform(PixelScale, 0, 0, PixelScale, -area.X, -area.Y));
-                    foreach (var mark in Annotations) mark.Draw(dc, Selection.Value.Right);
-                }
-                var target = new RenderTargetBitmap(area.Width, area.Height, 96, 96, PixelFormats.Pbgra32);
-                target.Render(visual);
-                result = target;
-            }
+            var picture = Picture;
+            if (picture == null) return null;
+            var area = picture.Area;
+            var result = picture.Bitmap();
             // Record the screen's scale, so the picture pastes at the size it appeared.
             result = new FormatConvertedBitmap(result, PixelFormats.Bgr24, null, 0);
             int stride = (area.Width * 3 + 3) / 4 * 4;

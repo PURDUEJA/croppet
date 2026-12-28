@@ -32,6 +32,24 @@
     </Setter>
   </Style>
 
+  <Style x:Key="Star" TargetType="Button">
+    <Setter Property="Height" Value="24"/>
+    <Setter Property="Margin" Value="3"/>
+    <Setter Property="HorizontalAlignment" Value="Right"/>
+    <Setter Property="VerticalAlignment" Value="Top"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Cursor" Value="Arrow"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border Background="#8C000000" CornerRadius="12">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Dropdown -->
   <Style x:Key="MainButton" TargetType="Button">
     <Setter Property="Height" Value="28"/>

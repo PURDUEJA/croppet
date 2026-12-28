@@ -42,7 +42,8 @@ namespace Croppet
                     if (options.Contains("--uninstall"))
                     {
                         Dropdown.OpenAtLogin = false;
-                        Command.ResetAll();
+                        Command.ForgetEverything();
+                        CopiedGif.Clear();
                     }
                 }
                 else if (isFirst)
@@ -105,6 +106,7 @@ namespace Croppet
                 Tell(error.Exception);
             };
 
+            CopiedGif.Clear();
             hotKey = new HotKey(Capture);
             hotKey.Register(Command.Capture.Shortcut);  // The dropdown says so if this failed.
 
@@ -130,6 +132,7 @@ namespace Croppet
         {
             SystemEvents.UserPreferenceChanged -= ThemeChanged;
             SystemEvents.DisplaySettingsChanged -= ScreensChanged;
+            CopiedGif.Finish();
             icon.Dispose();
             hotKey.Dispose();
         }
@@ -288,13 +291,13 @@ namespace Croppet
             }), DispatcherPriority.ApplicationIdle);
         }
 
-        private void Save(BitmapSource picture)
+        private void Save(Output picture)
         {
             var active = overlays.FirstOrDefault(o => o.IsActive) ?? overlays[0];
             var dialog = new SaveFileDialog
             {
-                Filter = "PNG|*.png", DefaultExt = ".png", AddExtension = true,
-                FileName = "Screenshot " + DateTime.Now.ToString("yyyy-MM-dd 'at' HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture) + ".png",
+                Filter = picture.Type.ToUpperInvariant() + "|*." + picture.Type, DefaultExt = "." + picture.Type, AddExtension = true,
+                FileName = "Screenshot " + DateTime.Now.ToString("yyyy-MM-dd 'at' HH.mm.ss", System.Globalization.CultureInfo.InvariantCulture) + "." + picture.Type,
             };
             // Belongs to an invisible window, so it opens in front once the pictures are hidden.
             var owner = new Window
@@ -309,7 +312,7 @@ namespace Croppet
                 foreach (var overlay in overlays) overlay.Hide();
                 if (dialog.ShowDialog(owner) == true)
                 {
-                    File.WriteAllBytes(dialog.FileName, MarkupCanvas.Png(picture));
+                    File.WriteAllBytes(dialog.FileName, picture.Data);
                     CloseOverlays();
                     owner.Close();
                     return;
@@ -363,7 +366,11 @@ namespace Croppet
                 Native.MakePlain(new WindowInteropHelper(this).Handle);
                 Fill();
             };
-            Closing += (s, e) => isClosing = true;
+            Closing += (s, e) =>
+            {
+                isClosing = true;
+                Canvas.Stop();
+            };
         }
 
         // Moving to a screen with another scale makes WPF resize the window, so set the size again afterwards.
@@ -382,13 +389,13 @@ namespace Croppet
         {
             Activate();
             Native.SetForegroundWindow(new WindowInteropHelper(this).Handle);
-            Canvas.Focus();
+            Canvas.TakeKeyboard();
         }
 
         protected override void OnActivated(EventArgs e)
         {
             base.OnActivated(e);
-            if (Canvas.Editor == null) Canvas.Focus();
+            Canvas.TakeKeyboard();
         }
 
         public void CloseOnce() { if (!isClosing) Close(); }

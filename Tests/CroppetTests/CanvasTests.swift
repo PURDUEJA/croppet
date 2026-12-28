@@ -176,17 +176,54 @@ struct CanvasTests {
         }
     }
 
-    @Test func rightClickCopyIncludesMarkupAndUnfinishedText() throws {
+    /// Returns what puts the clipboard back as it was.
+    func keepClipboard() -> () -> Void {
         let board = NSPasteboard.general
         let before = (board.pasteboardItems ?? []).map { old in
             let item = NSPasteboardItem()
             for type in old.types { if let data = old.data(forType: type) { item.setData(data, forType: type) } }
             return item
         }
-        defer {
+        return {
             board.clearContents()
             board.writeObjects(before)
         }
+    }
+
+    /// Copying closes at once, and another app that pastes straight away still gets the finished GIF.
+    @Test func copyingAGifClosesAtOnceAndPastingWaitsForIt() async throws {
+        let restore = keepClipboard()
+        defer {
+            restore()
+            CopiedGif.clear()
+        }
+        var closed = false
+        canvas.onClose = { closed = true }
+        drag(50, 50, 350, 250)
+        canvas.add(try #require(GifClip(data: GifTests.file(width: 200, height: 120, delays: Array(repeating: 0.05, count: 60)))))
+        let clock = ContinuousClock(), start = clock.now
+        canvas.copyImage()
+        #expect(closed && clock.now - start < .milliseconds(200))
+
+        let paste = Process(), pipe = Pipe()
+        paste.executableURL = URL(filePath: "/usr/bin/osascript")
+        paste.arguments = ["-e", "POSIX path of (the clipboard as «class furl»)"]
+        paste.standardOutput = pipe
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            paste.terminationHandler = { _ in done.resume() }
+            do { try paste.run() } catch { done.resume(throwing: error) }
+        }
+        let path = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let gif = try #require(GifClip(data: try Data(contentsOf: URL(filePath: path))))
+        #expect(gif.duration == 300 && gif.size == CGSize(width: 600, height: 400))
+        #expect(NSPasteboard.general.data(forType: NSPasteboard.PasteboardType("com.compuserve.gif")) != nil)
+    }
+
+    @Test func rightClickCopyIncludesMarkupAndUnfinishedText() throws {
+        let board = NSPasteboard.general
+        let restore = keepClipboard()
+        defer { restore() }
         var closed = false
         canvas.onClose = { closed = true }
         drag(50, 50, 350, 250)
@@ -330,9 +367,15 @@ struct CanvasTests {
         #expect(undo.keyEquivalentModifierMask == [])
     }
 
-    /// Set CROPPET_SNAPSHOTS to a folder to redraw the README pictures, using made-up content.
-    @Test func snapshots() throws {
-        guard let folder = ProcessInfo.processInfo.environment["CROPPET_SNAPSHOTS"] else { return }
+    /// Set CROPPET_SNAPSHOTS to the website's folder to redraw its pictures and the README's, using made-up content.
+    /// Run it with --filter snapshots, because it shares the pretend web server with the GIF tests.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["CROPPET_SNAPSHOTS"] != nil)) func snapshots() async throws {
+        let folder = ProcessInfo.processInfo.environment["CROPPET_SNAPSHOTS"]!
+        func write(_ rep: NSBitmapImageRep, _ name: String) throws {
+            // Drop the profile of whichever display this runs on.
+            let plain = try #require(rep.converting(to: .sRGB, renderingIntent: .default))
+            try plain.representation(using: .png, properties: [:])!.write(to: URL(filePath: "\(folder)/\(name).png"))
+        }
         func save(_ view: NSView, over picture: CGImage? = nil, _ name: String) throws {
             view.layoutSubtreeIfNeeded()
             let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
@@ -345,14 +388,28 @@ struct CanvasTests {
                 context.draw(picture, in: view.bounds)
             }
             NSGraphicsContext.restoreGraphicsState()
-            // Drop the profile of whichever display this runs on.
-            let plain = try #require(rep.converting(to: .sRGB, renderingIntent: .default))
-            try plain.representation(using: .png, properties: [:])!.write(to: URL(filePath: "\(folder)/\(name).png"))
+            try write(rep, name)
         }
 
-        let size = CGSize(width: 960, height: 600)
+        // KLIPY's place is taken by our own drawings.
+        let samples = ["gifs-dance", "gifs-rain", "gifs-shades", "gifs-roll", "stickers-sun", "stickers-wow"]
+        let items = samples.map { name in
+            let file = ["gif": ["url": "https://\(GifClient.mediaHosts[0])/\(name).gif"]]
+            return ["slug": name, "title": name, "type": "gif", "file": ["md": file, "sm": file]] as [String: Any]
+        }
+        let list = try JSONSerialization.data(withJSONObject: ["data": ["data": items, "has_next": false]])
+        FakeServer.answer = { request in
+            guard request.url!.host() == GifClient.mediaHosts[0] else { return (200, [:], list) }
+            return (200, [:], (try? Data(contentsOf: URL(filePath: "\(folder)/samples/\(request.url!.lastPathComponent)"))) ?? Data())
+        }
+        GifPicker.logo = NSImage(contentsOfFile: "Resources/PoweredByKlipy.svg")
+        defer { GifPicker.logo = nil }
+
+        let state = ToolState(gifs: GifLibrary(client: FakeServer.client))
+        let size = CGSize(width: 1250, height: 610)
         let page = try #require(SamplePage.picture(size))
-        let canvas = OverlayPanel(frame: CGRect(origin: .zero, size: size), image: page, state: state).canvas
+        let panel = OverlayPanel(frame: CGRect(origin: .zero, size: size), image: page, state: state), canvas = panel.canvas
+        defer { panel.close() }
         func pull(_ tool: Tool?, _ color: NSColor, _ a: CGPoint, _ b: CGPoint) {
             func event(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent {
                 NSEvent.mouseEvent(with: type, location: CGPoint(x: p.x, y: size.height - p.y), modifierFlags: [],
@@ -364,16 +421,40 @@ struct CanvasTests {
             canvas.mouseDragged(with: event(.leftMouseDragged, b))
             canvas.mouseUp(with: event(.leftMouseUp, b))
         }
+        /// A new picture lands in the middle, so shrink it by its corner and then drag it into place.
+        func place(_ name: String, _ width: CGFloat, at center: CGPoint) throws {
+            let clip = try #require(GifClip(data: Data(contentsOf: URL(filePath: "\(folder)/samples/\(name).gif"))))
+            canvas.add(clip)
+            let fit = min(1, 350 / clip.size.width, 215 / clip.size.height), shape = clip.size.height / clip.size.width
+            let start = CGPoint(x: 500 - clip.size.width * fit / 2, y: 305 - clip.size.height * fit / 2)
+            pull(nil, .systemRed, CGPoint(x: start.x + clip.size.width * fit, y: start.y + clip.size.height * fit),
+                 CGPoint(x: start.x + width, y: start.y + width * shape))
+            pull(nil, .systemRed, CGPoint(x: start.x + width / 2, y: start.y + width * shape / 2), center)
+        }
         pull(nil, .systemRed, CGPoint(x: 150, y: 90), CGPoint(x: 850, y: 520))
         state.width = 8
-        pull(.highlighter, .systemYellow, CGPoint(x: 208, y: 143), CGPoint(x: 516, y: 143))
+        pull(.highlighter, .systemYellow, CGPoint(x: 208, y: 148), CGPoint(x: 516, y: 148))
         state.width = 4
-        pull(.box, .systemRed, CGPoint(x: 580, y: 177), CGPoint(x: 766, y: 283))
-        pull(.arrow, .systemRed, CGPoint(x: 508, y: 334), CGPoint(x: 572, y: 290))
-        pull(.text, .systemRed, CGPoint(x: 350, y: 318), CGPoint(x: 350, y: 318))
+        pull(.box, .systemRed, CGPoint(x: 580, y: 182), CGPoint(x: 766, y: 288))
+        pull(.arrow, .systemRed, CGPoint(x: 588, y: 320), CGPoint(x: 630, y: 295))
+        pull(.text, .systemRed, CGPoint(x: 416, y: 302), CGPoint(x: 416, y: 302))
         canvas.editor?.insertText("Best week yet!", replacementRange: NSRange(location: 0, length: 0))
         canvas.commitText()
-        canvas.togglePicker(.color)
+        try place("gifs-dance", 212, at: CGPoint(x: 290, y: 414))
+        try place("stickers-wow", 120, at: CGPoint(x: 778, y: 180))
+        state.tool = nil
+
+        // What someone would paste or save, moving and still.
+        let picture = try #require(canvas.picture)
+        try #require(picture.gif(maxPixels: 6_000_000)).write(to: URL(filePath: "\(folder)/result.gif"))
+        let still = try #require(picture.bitmap(space: CGColorSpace(name: CGColorSpace.sRGB)))
+        try write(NSBitmapImageRep(cgImage: still), "result")
+        CTFontManagerRegisterFontsForURL(URL(filePath: "\(folder)/figtree.woff2") as CFURL, .process, nil)
+        try write(NSBitmapImageRep(cgImage: #require(ShareCard.picture(still))), "share")
+
+        canvas.togglePicker(.gif)
+        panel.orderBack(nil)  // The picker only loads once it is on a screen.
+        try await Task.sleep(for: .seconds(3))
         try save(canvas, over: page, "markup")
 
         let hotKey = HotKey {}

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -14,7 +15,7 @@ using Microsoft.Win32;
 namespace Croppet
 {
     /// <summary>Drives the real canvas over a plain white 400 by 300 "screen" at 200%. Each public method is one test.</summary>
-    internal sealed class Tests
+    internal sealed partial class Tests
     {
         private readonly ToolState state = new ToolState();
         private readonly MarkupCanvas canvas;
@@ -23,6 +24,8 @@ namespace Croppet
         private static int Main(string[] options)
         {
             Command.Settings = @"Software\Croppet-Tests";
+            // Lets work started in the background carry on in the test, as it does in the app.
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             if (options.Length > 0 && options[0].Length > 0)
             {
                 Pictures.Draw(options[0]);
@@ -31,7 +34,7 @@ namespace Croppet
             int failures = 0;
             foreach (var test in typeof(Tests).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
             {
-                Command.ResetAll();
+                Command.ForgetEverything();
                 try
                 {
                     test.Invoke(new Tests(), null);
@@ -43,7 +46,7 @@ namespace Croppet
                     Console.WriteLine("FAILED  " + test.Name + ": " + e.InnerException);
                 }
             }
-            Command.ResetAll();
+            Command.ForgetEverything();
             return failures;
         }
 
@@ -209,22 +212,22 @@ namespace Croppet
             Action<double, double, double, double> tools = (left, top, right, bottom) => Equal(screen.ToolsFrame, new Rect(new Point(left, top), new Point(right, bottom)));
             Action<double, double, double, double> actions = (left, top, right, bottom) => Equal(screen.ActionsFrame, new Rect(new Point(left, top), new Point(right, bottom)));
             screen.Select(new Rect(400, 400, 300, 200));
-            tools(710, 281, 750, 600);
+            tools(710, 251, 750, 600);
             actions(562, 610, 700, 648);
             // No room on the right: the tools go left.
             screen.Select(new Rect(1120, 400, 300, 200));
-            tools(1070, 281, 1110, 600);
+            tools(1070, 251, 1110, 600);
             actions(1282, 610, 1420, 648);
             // No room below: the actions go above.
             screen.Select(new Rect(400, 600, 300, 280));
-            tools(710, 561, 750, 880);
+            tools(710, 531, 750, 880);
             actions(562, 552, 700, 590);
             // No room above for the tools: they slide down.
             screen.Select(new Rect(400, 20, 300, 40));
-            tools(710, 8, 750, 327);
+            tools(710, 8, 750, 357);
             // The whole screen: both go inside, with the actions in the corner.
             screen.SelectEverything();
-            tools(1390, 527, 1430, 846);
+            tools(1390, 497, 1430, 846);
             actions(1292, 852, 1430, 890);
         }
 
