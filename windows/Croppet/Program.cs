@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -88,6 +89,8 @@ namespace Croppet
         {
             this.openDropdown = openDropdown;
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            // The right-click menu appears at once, instead of with the fade set in Windows.
+            Resources[SystemParameters.MenuPopupAnimationKey] = PopupAnimation.None;
             ThreadPool.RegisterWaitForSingleObject(open, (s, e) => Dispatcher.BeginInvoke(new Action(OpenAtIcon)), null, -1, false);
             ThreadPool.RegisterWaitForSingleObject(quit, (s, e) => Dispatcher.BeginInvoke(new Action(Shutdown)), null, -1, true);
         }
