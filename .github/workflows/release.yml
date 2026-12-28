@@ -1,6 +1,6 @@
-# Pushing a tag such as v1.2.3 builds both apps from that exact code and publishes them as one release.
-# The release stays a hidden draft until both downloads are in it.
-# The website links to the files by version, so push the tag first, and main once the release is out.
+# Pushing a tag such as v1.2.3 builds both apps from that exact code and puts them in one hidden draft release.
+# Try both downloads, then publish the draft on GitHub.
+# The website links to the files by version, so push main once the release is out.
 name: Release
 on:
   push:
@@ -67,8 +67,5 @@ jobs:
         with:
           subject-path: build/Croppet-*-Installer.msi
       - run: gh release upload "$env:GITHUB_REF_NAME" (Get-Item build/Croppet-*-Installer.msi).FullName
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - run: gh release edit "$env:GITHUB_REF_NAME" --draft=false
         env:
           GH_TOKEN: ${{ github.token }}

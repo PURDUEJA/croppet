@@ -157,7 +157,7 @@ Releases take the key from the repository secret `KLIPYAPIPROD`. The build scram
 
 ### Releases
 
-To publish a version, set `VERSION` in `scripts/build.sh`, which both apps use, commit, then push a matching tag such as `v1.2.3`. GitHub tests, builds and releases both. The release notes list the `feat` and `fix` commits since the last version, so word those for the people who use the app.
+To publish a version, set `VERSION` in `scripts/build.sh`, which both apps use, commit, then push a matching tag such as `v1.2.3`. GitHub tests and builds both and puts them in a draft release that only you can see. Try the downloads, publish the draft, then push `main` to update the website. The release notes list the `feat` and `fix` commits since the last version, so word those for the people who use the app.
 
 On a Mac, `scripts/install.sh --keep-permission` signs the app so that the Screen Recording permission survives rebuilds. Use it only on your own development Mac: another app there could claim the same name and use that permission. To rule that out, first make a self-signed code signing certificate called `Croppet local testing` in Keychain Access, which the script then uses.
 
