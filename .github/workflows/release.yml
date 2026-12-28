@@ -1,3 +1,4 @@
+# To release, set VERSION in scripts/build.sh, commit, then push a matching tag.
 # Pushing a tag such as v1.2.3 builds both apps from that exact code and puts them in one hidden draft release.
 # Try both downloads, then publish the draft on GitHub.
 # The website links to the files by version, so push main once the release is out.
