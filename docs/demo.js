@@ -11,7 +11,17 @@ const TOOLS = {
   highlighter: ['Highlight', 'M4 21h16M7 17l1-5 8-9 4 4-9 8zM8 12l3 3'],
   text: ['Text', 'M3 18 8 5l5 13M5 13h6M21 10v8M21 14a3.5 4 0 1 0 0 .1'],
 };
+// Our own drawings, standing in for KLIPY. Moving ones are strips of 12 frames. Sizes are those of the full pictures.
+const KINDS = {
+  gifs: { name: 'GIFs', columns: 2, w: 480, h: 360, items: { dance: 'Dancing lemon', rain: 'Raining lemons', shades: 'Sunglasses drop', roll: 'Rolling lemon' } },
+  stickers: { name: 'Stickers', columns: 3, w: 320, h: 320, items: { wow: 'Wow', cup: 'Cup of lemonade', heart: 'Heart', 'sold-out': 'Sold out', slice: 'Lemon slice', sun: 'Sun' } },
+  emojis: { name: 'Emojis', columns: 4, w: 280, h: 280, still: true, items: { happy: 'Happy', laugh: 'Laughing', love: 'In love', cool: 'Cool', shock: 'Shocked', sad: 'Sad', cross: 'Cross', sleepy: 'Sleepy' } },
+  'static-memes': { name: 'Memes', columns: 2, w: 480, h: 360, still: true, items: { chart: 'One good Tuesday', sugar: 'No sugar left', days: 'Monday and Friday', meeting: 'Who changed the recipe?' } },
+};
+const FRAMES = 12, FRAME_TIME = 100;
+const CORNERS = [[0, 0], [1, 0], [0, 1], [1, 1]];
 const HANDLES = [[0, 0], [.5, 0], [1, 0], [0, .5], [1, .5], [0, 1], [.5, 1], [1, 1]];
+const page = document.documentElement;
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...children) => {
   const node = Object.assign(document.createElement(tag), props);
@@ -21,9 +31,25 @@ const el = (tag, props = {}, ...children) => {
 const swatch = color => { const s = el('span', { className: 'swatch' }); s.style.background = color; return s; };
 const dot = size => { const s = el('span', { className: 'dot' }); s.style.width = s.style.height = size + 3 + 'px'; return s; };
 
+// MARK: Moving pictures
+// They start still for anyone who has asked their computer for less motion.
+let still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function setStill(value) {
+  still = value;
+  page.toggleAttribute('data-still', still);
+  page.toggleAttribute('data-moving', !still);
+  $('pause').textContent = still ? 'Play the pictures' : 'Pause the pictures';
+}
+$('pause').hidden = false;
+$('pause').onclick = () => {
+  setStill(!still);
+  $('result').previousElementSibling?.remove();
+  $('result').src = still ? 'result.png' : 'result.gif';
+  draw();
+};
+
 // MARK: Windows or Mac
 // The page starts on the visitor's own system, or Windows if it is neither. Every switch changes the whole page.
-const page = document.documentElement;
 const onWindows = () => page.dataset.os === 'windows';
 const switches = document.querySelectorAll('.os-switch');
 switches.forEach((box, i) => {
@@ -49,7 +75,8 @@ const sheet = document.createElement('canvas');
 const SCALE = 2;
 const touch = matchMedia('(pointer: coarse)').matches;
 let W = 0, H = 0, sel = null, marks = [], draft = null, drag = null, editor = null, picker = null;
-let tool = touch ? null : 'box', color = 'Red', size = 'Medium';
+let kind = 'gifs';
+let tool = null, color = 'Red', size = 'Medium';
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const rect = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
@@ -87,7 +114,23 @@ function drawPage(c) {
   });
 }
 
-function drawMark(c, { tool, color, size, points, text }) {
+const pictures = {};
+/// The strip or picture for a file, loaded once.
+function load(file) {
+  if (!pictures[file]) { pictures[file] = new Image(); pictures[file].onload = () => draw(); pictures[file].src = `samples/${file}.png`; }
+  return pictures[file];
+}
+
+function drawMark(c, mark) {
+  if (mark.tool === 'gif') {
+    const image = load(mark.file), r = mark.r;
+    if (!image.naturalWidth) return;
+    const w = mark.still ? image.naturalWidth : image.naturalWidth / FRAMES;
+    const frame = mark.still || still ? 0 : Math.floor(performance.now() / FRAME_TIME) % FRAMES;
+    c.drawImage(image, frame * w, 0, w, image.naturalHeight, r.x, r.y, r.w, r.h);
+    return;
+  }
+  const { tool, color, size, points, text } = mark;
   const a = points[0], b = points[points.length - 1], w = SIZES[size];
   c.save();
   c.strokeStyle = c.fillStyle = COLORS[color];
@@ -148,7 +191,7 @@ function placeBars() {
   if (picker) {
     // Level with its button, to the right if there is room. Its offsets count from inside the column's 1px border.
     const pw = picker.offsetWidth, ph = picker.offsetHeight, opener = picker.previousElementSibling;
-    const level = column.y + 1 + opener.offsetTop + (opener.offsetHeight - ph) / 2;
+    const level = clamp(column.y + 1 + opener.offsetTop + (opener.offsetHeight - ph) / 2, EDGE, H - EDGE - ph);
     const side = column.x + w + SPACE + pw <= W - EDGE ? column.x + w + SPACE : column.x - SPACE - pw;
     const spot = pick([level, row.y - SPACE - ph, row.y + row.h + SPACE].map(y => ({ x: side, y, w: pw, h: ph })));
     Object.assign(picker.style, { left: spot.x - column.x - 1 + 'px', top: spot.y - column.y - 1 + 'px' });
@@ -176,27 +219,31 @@ function draw() {
     ctx.beginPath(); ctx.rect(sel.x, sel.y, sel.w, sel.h); ctx.clip();
     marks.forEach(m => drawMark(ctx, m));
     if (draft) drawMark(ctx, draft);
+    const dots = (r, spots) => spots.forEach(([x, y]) => {
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(r.x + r.w * x, r.y + r.h * y, 4, 0, 7);
+      ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#2b77f0'; ctx.stroke();
+    });
+    if (tool === null) marks.forEach(m => { if (m.r) dots(m.r, CORNERS); });
     ctx.restore();
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#fff'; ctx.strokeRect(sel.x - .5, sel.y - .5, sel.w + 1, sel.h + 1);
-    for (const [x, y] of HANDLES) {
-      ctx.beginPath(); ctx.arc(sel.x + sel.w * x, sel.y + sel.h * y, 4, 0, 7);
-      ctx.fillStyle = '#fff'; ctx.fill(); ctx.strokeStyle = '#2b77f0'; ctx.stroke();
-    }
+    dots(sel, HANDLES);
     const label = `${Math.round(sel.w * SCALE)} × ${Math.round(sel.h * SCALE)}`;
     ctx.font = `500 11px ${FONT}`;
     const at = labelSpot(ctx.measureText(label).width + 12, bars);
     ctx.fillStyle = 'rgb(0 0 0 / .75)'; ctx.beginPath(); ctx.roundRect(at.x, at.y, at.w, at.h, 5); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(label, at.x + 6, at.y + 10.5);
   }
-  // On touch screens the page keeps scrolling until a drawing tool is chosen.
+  // On touch screens the page keeps scrolling until a drawing tool is chosen, except on a picture.
   canvas.style.touchAction = tool || !sel ? 'none' : 'pan-y';
 }
 
 function hint() {
   if (!sel) return say('Drag across the report to select an area.');
   const tail = touch ? ' Then tap Copy or Save.' : ' Right-click to copy.';
-  say(tool === null ? (touch ? 'Pick a tool, then draw on the report.' : 'Drag the area to move it, or a dot to resize it.')
+  say(tool === null && marks.some(m => m.r) ? 'Drag the picture to move it, or its corner to resize it. Press GIF for more.'
+    : tool === null ? (touch ? 'Press GIF to add a picture, or pick a tool and draw.' : 'Drag the area to move it, or a dot to resize it. Press GIF to add a picture.')
     : tool === 'text' ? (touch ? 'Tap' : 'Click') + ' the report and type.' + tail
     : 'Drag on the report to draw.' + tail);
 }
@@ -216,6 +263,7 @@ function buildTools(focus) {
   const opener = (name, kind, content) => {
     const b = button(name, content, open(kind), { 'aria-expanded': picker === kind });
     if (picker !== kind) return [b];
+    if (kind === 'gif') return [b, gifPanel(button)];
     const items = kind === 'color' ? COLORS : SIZES;
     const row = el('div', { className: 'picker', role: 'group', ariaLabel: name }, ...Object.entries(items).map(([n, v]) =>
       button(n, kind === 'color' ? swatch(v) : dot(v), () => {
@@ -227,6 +275,7 @@ function buildTools(focus) {
   tools.replaceChildren(
     button('Move selection', icon('M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3'), pick(null), { 'aria-pressed': tool === null }),
     ...Object.entries(TOOLS).map(([id, [name, d]]) => button(name, icon(d), pick(id), { 'aria-pressed': tool === id })),
+    ...opener('GIFs, stickers, emojis and memes', 'gif', el('span', { className: 'gif-button', textContent: 'GIF' })),
     el('hr'), ...opener('Color', 'color', swatch(COLORS[color])), ...opener('Size', 'size', dot(SIZES[size])),
   );
   actions.replaceChildren(
@@ -237,6 +286,36 @@ function buildTools(focus) {
   );
   if (focus) tools.querySelector(`:scope > [aria-label="${focus}"]`)?.focus({ preventScroll: true });
 }
+
+/// A tab for each kind and its pictures, as in GifPicker.swift but without the search.
+function gifPanel(button) {
+  const { columns, w, h, items, still } = KINDS[kind];
+  const found = el('div', { className: 'found' }, ...Object.entries(items).map(([id, name]) => {
+    const file = `${kind}-${id}`, look = el('span', { className: still ? '' : 'sprite' });
+    if (still) look.style.background = `url(samples/${file}.png) center / contain no-repeat`;
+    else look.style.setProperty('--at', `url(samples/${file}.png)`);
+    return button(name, look, () => { addPicture(file, w, h, still); buildTools(); draw(); hint(); canvas.focus({ preventScroll: true }); });
+  }));
+  found.style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
+  found.style.setProperty('--shape', `${w} / ${h}`);
+  const tabs = Object.entries(KINDS).map(([id, { name }]) => button(name, name, () => {
+    kind = id; buildTools(); draw();
+    [...tools.querySelectorAll('.kinds button')].find(b => b.title === name).focus({ preventScroll: true });
+  }, { 'aria-pressed': kind === id }));
+  return el('div', { className: 'picker gifs', role: 'group', ariaLabel: 'GIFs, stickers, emojis and memes' },
+    el('div', { className: 'kinds' }, ...tabs), found, el('p', { textContent: 'Samples we drew. The app searches KLIPY.' }));
+}
+/// In the middle of the area, at most half its size.
+function addPicture(file, w, h, still) {
+  if (!sel) return;
+  const fit = Math.min(1, sel.w * .5 / w, sel.h * .5 / h);
+  marks.push({ tool: 'gif', file, still, r: { x: sel.x + (sel.w - w * fit) / 2, y: sel.y + (sel.h - h * fit) / 2, w: w * fit, h: h * fit } });
+  tool = null; picker = null;
+}
+const isMoving = () => marks.some(m => m.r && !m.still);
+let onScreen = false;
+new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }).observe(stage);
+setInterval(() => { if (onScreen && !still && isMoving()) draw(); }, FRAME_TIME);
 
 // MARK: Actions
 function undo() {
@@ -263,7 +342,7 @@ async function copy() {
   if (!sel) return;
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': image() })]);
-    say('Copied. Paste it into a message or document.');
+    say(isMoving() ? 'Copied as a still picture. The app copies a moving GIF.' : 'Copied. Paste it into a message or document.');
   } catch { say('Your browser did not allow the copy. Use Save instead.'); }
 }
 async function save() {
@@ -271,7 +350,7 @@ async function save() {
   const url = URL.createObjectURL(await image());
   el('a', { href: url, download: 'croppet-practice.png' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  say('Your browser is saving the picture as a PNG.');
+  say(isMoving() ? 'Your browser is saving a still picture. The app saves a moving GIF.' : 'Your browser is saving the picture as a PNG.');
 }
 
 // MARK: Text
@@ -309,13 +388,29 @@ const handleAt = p => {
   return sel ? HANDLES.findIndex(([x, y]) => Math.abs(sel.x + sel.w * x - p.x) <= reach && Math.abs(sel.y + sel.h * y - p.y) <= reach) : -1;
 };
 
+/// The topmost picture here that can be moved, and its corner if that is what is here.
+function pictureAt(p) {
+  if (tool !== null || !inside(p, sel)) return null;
+  const reach = touch ? 16 : 7;
+  for (const mark of marks.filter(m => m.r).reverse()) {
+    const corner = CORNERS.findIndex(([x, y]) => Math.abs(mark.r.x + mark.r.w * x - p.x) <= reach && Math.abs(mark.r.y + mark.r.h * y - p.y) <= reach);
+    if (corner >= 0 || inside(p, mark.r)) return { mark, corner };
+  }
+  return null;
+}
+
+canvas.addEventListener('touchstart', e => {
+  const p = place(e.touches[0]);
+  if (tool === null && (handleAt(p) >= 0 || pictureAt(p))) e.preventDefault();
+}, { passive: false });
 canvas.onpointerdown = e => {
   if (e.button || e.ctrlKey) return;
   if (!menu.hidden) { menu.hidden = true; return; }
   if (picker) { picker = null; buildTools(); draw(); return; }
-  const p = place(e), typing = !!editor, h = handleAt(p);
+  const p = place(e), typing = !!editor, h = handleAt(p), picture = h < 0 && pictureAt(p);
   commitText();
   if (h >= 0) drag = { kind: 'resize', spot: HANDLES[h], from: { ...sel } };
+  else if (picture) drag = { kind: picture.corner < 0 ? 'move-picture' : 'resize-picture', p, corner: picture.corner, mark: picture.mark, start: { ...picture.mark.r } };
   else if (inside(p, sel)) {
     if (tool === 'text') { if (!typing) drag = { kind: 'text', p }; }
     else if (tool) { draft = { tool, color, size, points: [p] }; drag = { kind: 'draw' }; }
@@ -327,8 +422,8 @@ canvas.onpointerdown = e => {
 canvas.onpointermove = e => {
   const p = place(e);
   if (!drag) {
-    const h = handleAt(p);
-    canvas.style.cursor = h >= 0 ? ['nwse', 'ns', 'nesw', 'ew', 'ew', 'nesw', 'ns', 'nwse'][h] + '-resize'
+    const h = handleAt(p), corner = h < 0 ? pictureAt(p)?.corner ?? -1 : -1;
+    canvas.style.cursor = corner >= 0 ? ['nwse', 'nesw', 'nesw', 'nwse'][corner] + '-resize' : h >= 0 ? ['nwse', 'ns', 'nesw', 'ew', 'ew', 'nesw', 'ns', 'nwse'][h] + '-resize'
       : inside(p, sel) && tool === null ? 'grab' : inside(p, sel) && tool === 'text' ? 'text' : 'crosshair';
     return;
   }
@@ -338,6 +433,15 @@ canvas.onpointermove = e => {
   else if (drag.kind === 'resize') {
     const [x, y] = drag.spot;
     sel = rect({ x: x === 0 ? p.x : r.x, y: y === 0 ? p.y : r.y }, { x: x === 1 ? p.x : r.x + r.w, y: y === 1 ? p.y : r.y + r.h });
+  } else if (drag.kind === 'move-picture') {
+    // Its middle stays inside the area, so it can always be picked up again.
+    const s = drag.start, mid = (from, length, by, low, high) => clamp(from + length / 2 + by, low, high) - length / 2;
+    drag.mark.r = { ...s, x: mid(s.x, s.w, p.x - drag.p.x, sel.x, sel.x + sel.w), y: mid(s.y, s.h, p.y - drag.p.y, sel.y, sel.y + sel.h) };
+  } else if (drag.kind === 'resize-picture') {
+    const s = drag.start, [x, y] = CORNERS[drag.corner], shape = s.w / s.h;
+    const fixed = { x: s.x + s.w * (1 - x), y: s.y + s.h * (1 - y) };
+    const w = Math.max(x ? p.x - fixed.x : fixed.x - p.x, (y ? p.y - fixed.y : fixed.y - p.y) * shape, 20, 20 * shape);
+    drag.mark.r = { x: x ? fixed.x : fixed.x - w, y: y ? fixed.y : fixed.y - w / shape, w, h: w / shape };
   } else if (drag.kind === 'draw') {
     if (tool === 'pen' || tool === 'highlighter') draft.points.push(p); else draft.points[1] = p;
   }
@@ -352,7 +456,7 @@ canvas.onpointerup = () => {
   draw();
   if (done) hint();
 };
-canvas.onpointercancel = () => { if (drag?.from) sel = drag.from; draft = drag = null; draw(); };
+canvas.onpointercancel = () => { if (drag?.from) sel = drag.from; if (drag?.start) drag.mark.r = drag.start; draft = drag = null; draw(); };
 
 canvas.oncontextmenu = e => {
   e.preventDefault();
@@ -363,7 +467,8 @@ canvas.oncontextmenu = e => {
     return b;
   };
   const keys = letter => onWindows() ? 'Ctrl+' + letter : '⌘' + letter;
-  menu.replaceChildren(item('Copy', keys('C'), copy, !sel), item('Save…', keys('S'), save, !sel), el('hr'),
+  const picture = pictureAt(place(e))?.mark;
+  menu.replaceChildren(...picture ? [item('Remove Picture', '', () => { marks = marks.filter(m => m !== picture); draw(); hint(); }), el('hr')] : [], item('Copy', keys('C'), copy, !sel), item('Save…', keys('S'), save, !sel), el('hr'),
     item('Undo', keys('Z'), undo, !marks.length && !editor), item('Select Entire Screen', keys('A'), selectAll, marks.length), el('hr'), item('Cancel', onWindows() ? 'Esc' : 'esc', cancel));
   menu.hidden = false;
   // A keyboard-opened menu has no pointer position, so place() clamps it into the picture.
@@ -389,7 +494,7 @@ stage.onkeydown = e => {
     return;
   }
   if (e.key === 'Escape') {
-    if (picker) { const name = picker === 'color' ? 'Color' : 'Size'; picker = null; buildTools(name); draw(); } else cancel();
+    if (picker) { const name = { color: 'Color', size: 'Size', gif: 'GIFs, stickers, emojis and memes' }[picker]; picker = null; buildTools(name); draw(); } else cancel();
     return;
   }
   if (e.target !== canvas) return;
@@ -413,6 +518,8 @@ stage.onkeydown = e => {
 function start() {
   const narrow = W < 700, left = narrow ? 16 : Math.max(120, W * .13);
   sel = narrow ? { x: left, y: 36, w: W - 32, h: H - 64 } : { x: left, y: 66, w: W - left * 2, h: H - 128 };
+  addPicture('gifs-dance', 480, 360);
+  marks[0].r.x = sel.x + sel.w * .04; marks[0].r.y = sel.y + sel.h - marks[0].r.h - 12;
   draw();
 }
 function layout() {
@@ -424,8 +531,9 @@ function layout() {
   c.scale(SCALE, SCALE);
   drawPage(c);
   removeText(); marks = []; picker = null;
-  buildTools(); start(); hint();
+  start(); buildTools(); draw(); hint();
 }
+setStill(still);
 stage.hidden = false;
 layout();
 new ResizeObserver(layout).observe(canvas);
