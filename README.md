@@ -12,7 +12,7 @@ Try it in your browser: https://purdueja.github.io/croppet/
 
 - Captures any area of the screen with shortcuts you choose: a box, a perfect square or any shape you draw.
 - Copies an area or the whole screen in one go, without the tools, if you give that a shortcut.
-- Shows a small, silent "Copied" note in the corner when you copy, and a button in its dropdown when a new version is out.
+- Shows a small, silent "Copied" note in the corner when you copy, and updates itself from a button in its dropdown when a new version is out.
 - Draws freehand lines, straight lines, arrows, boxes, ellipses, highlights and text, in six colours and three sizes. Click finished text with the text tool to edit it. Long text wraps at the edge of the selected area.
 - Adds GIFs, stickers, emojis and memes. KLIPY is the search engine behind them, so you see what is new and popular. Nobody needs an account or a key.
 - Copies or saves a moving GIF when something in the screenshot moves, and a full-resolution PNG when nothing does.
@@ -91,7 +91,7 @@ When you draw around a shape, everything outside the line is see-through in the 
 
 <img src="docs/dropdown-windows.png" width="280" alt="The dropdown on Windows: Capture Area, seven shortcuts, Open on startup, GIFs and stickers, How to use Croppet, Quit"> <img src="docs/dropdown.png" width="280" alt="The same dropdown on a Mac, with ⌘ shortcuts">
 
-Click the icon to change shortcuts, open Croppet on startup, turn GIFs off or read "How to use Croppet", which explains everything step by step. To change a shortcut, click it and press the new keys, or press Esc to leave it without any. Click it again to keep the old keys. While capturing, Esc always cancels. If a newer version is out, a button there opens its download page. If the icon is hidden, open Croppet again from the Start menu or Applications to get the same dropdown.
+Click the icon to change shortcuts, open Croppet on startup, turn GIFs off or read "How to use Croppet", which explains everything step by step. To change a shortcut, click it and press the new keys, or press Esc to leave it without any. Click it again to keep the old keys. While capturing, Esc always cancels. If a newer version is out, a button there installs it and reopens Croppet. If the icon is hidden, open Croppet again from the Start menu or Applications to get the same dropdown.
 
 Two more shortcuts skip the tools. They have no keys until you set them:
 
@@ -117,7 +117,7 @@ The pictures come from [KLIPY](https://klipy.com) and need an internet connectio
 
 - On a Mac, **Screen Recording** is the only permission Croppet asks for. It is used to take a picture of the screen when you start a capture. On Windows it needs no permission.
 - Your screenshots are never uploaded, and Croppet collects nothing about you.
-- Croppet goes online for two things. When you open its dropdown, at most once an hour, it asks GitHub which version is the newest. GitHub sees your IP address, and nothing else about you is sent.
+- Croppet goes online for two things. When you open its dropdown, at most once an hour, it asks GitHub which version is the newest. If you press the update button, it downloads that version from GitHub too. GitHub sees your IP address, and nothing else about you is sent.
 - The other is the GIF menu, and only when you open it. What you search for goes straight to KLIPY, which also supplies the pictures, so KLIPY sees it and your IP address, as any website does. No cookies are kept.
 - Images go only to your clipboard, or to a file when you choose Save. On Windows, copied images are marked so that clipboard sync does not send them to your other devices.
 - It stores your shortcuts, whether to open on startup, whether GIFs are on, the web addresses of the pictures you starred and, on a Mac, which build last asked for permission. The last GIF you copied is kept as a temporary file so that you can paste it.
@@ -126,7 +126,7 @@ The pictures come from [KLIPY](https://klipy.com) and need an internet connectio
 
 - A selection stays within one screen.
 - **Windows 11:** Smart App Control, if it is on, can block apps that are not registered with Microsoft, with no way to allow just one.
-- **Mac:** macOS treats each new version of Croppet as a new app, so you allow Screen Recording again after an update. Croppet clears the old permission and asks the first time you capture. If captures stay blocked although the permission looks switched on, run `tccutil reset ScreenCapture io.github.purdueja.croppet`, then capture again and allow it.
+- **Mac:** macOS treats each new version of Croppet as a new app, so you allow Screen Recording again after an update. Croppet clears the old permission and asks as soon as it reopens. If captures stay blocked although the permission looks switched on, run `tccutil reset ScreenCapture io.github.purdueja.croppet`, then capture again and allow it.
 
 ## Uninstall
 

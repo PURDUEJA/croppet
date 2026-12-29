@@ -133,6 +133,10 @@ namespace Croppet
                     Step("Press the new keys together. Press Esc if you want no keys for it."),
                     Item("Put them back", "Click “Reset all” to return every shortcut to how it was.", Again),
                 } },
+                new Part { Title = "Get the newest version", Lines = new[]
+                {
+                    Item("Update", "Click the Croppet icon. When there is a new version, an Update button appears at the top. Click it, and Croppet installs it and opens again.", "M12 4v11M7 10l5 5 5-5M5 20h14"),
+                } },
                 new Part { Title = "If something goes wrong", Lines = new[]
                 {
                     Item("The icon is missing", "Click the ^ arrow beside the clock. Drag the Croppet icon from there onto the taskbar to keep it in view.", Look.Viewfinder),

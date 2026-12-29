@@ -263,7 +263,7 @@
     <h2 id="menubar-h">It keeps out of sight</h2>
     <p data-for="mac">Croppet has no Dock icon and no main window. Click the square corner brackets in the menu bar to capture, change your shortcuts, open it on startup or turn GIFs off. “How to use Croppet” explains everything step by step.</p>
     <p data-for="windows">Croppet has no taskbar button and no main window. Click the square corner brackets beside the clock to capture, change your shortcuts, open it on startup or turn GIFs off. “How to use Croppet” explains everything step by step.</p>
-    <p>When a new version is out, a button to get it appears there too.</p>
+    <p>When a new version is out, a button appears there too. One click installs it and reopens Croppet.</p>
     <div class="os-switch" data-switch="Menu"></div>
   </div>
   <img data-for="mac" src="dropdown.png" width="560" height="926" loading="lazy" alt="The Croppet menu on a Mac: Capture Area, a list of seven shortcuts with their keys, switches for Open on startup and for GIFs and stickers, How to use Croppet and Quit Croppet">
@@ -275,7 +275,7 @@
   <dl>
     <div><dt>Screenshots</dt><dd>They are never uploaded. They go to your clipboard, or to a file when you choose Save. On Windows, copied screenshots are kept out of clipboard sync.</dd></div>
     <div><dt>GIF searches</dt><dd>These happen only when you open the GIF menu. Your search goes straight to KLIPY, which also supplies the pictures, so KLIPY sees it and your IP address, as any website does. You can turn GIFs off.</dd></div>
-    <div><dt>Updates</dt><dd>When you open the Croppet menu, at most once an hour, it asks GitHub which version is the newest. GitHub sees your IP address, and nothing else about you is sent.</dd></div>
+    <div><dt>Updates</dt><dd>When you open the Croppet menu, at most once an hour, it asks GitHub which version is the newest. If you press the update button, it downloads that version from GitHub too. GitHub sees your IP address, and nothing else about you is sent.</dd></div>
     <div><dt>Account</dt><dd>There is none. Nobody has to sign up or enter a key to use GIFs.</dd></div>
     <div><dt>Permission</dt><dd>On a Mac it asks only for Screen Recording, which macOS requires before an app can take a picture of the screen. On Windows it needs no permission.</dd></div>
     <div><dt>Code</dt><dd>All of it is on GitHub to read, for <a href="https://github.com/PURDUEJA/croppet/tree/main/windows/Croppet">Windows</a> and <a href="https://github.com/PURDUEJA/croppet/tree/main/Sources/Croppet">Mac</a>, under the MIT license.</dd></div>
@@ -335,7 +335,7 @@ powershell -ExecutionPolicy Bypass -File windows\install.ps1</code></pre>
     <div><dt>Can I use ⇧⌘4 for it on a Mac?</dt><dd>Yes. Turn off the macOS shortcut in System Settings under Keyboard, Keyboard Shortcuts, Screenshots. Then click Capture area in the Croppet menu and press ⇧⌘4.</dd></div>
     <div><dt>Why does my computer warn me about it?</dt><dd>Croppet is not registered with Apple or Microsoft, so neither has checked it for malware. GitHub builds each download from the public code and signs a record of it, which you can <a href="https://github.com/PURDUEJA/croppet#check-the-download">check yourself</a>. Building it yourself avoids the warning.</dd></div>
     <div><dt>Windows 11 gives me no way to run it. Why?</dt><dd>Smart App Control may be on. It can block apps that are not registered with Microsoft, and has no setting to allow just one app.</dd></div>
-    <div><dt>Captures stopped after an update on my Mac. What now?</dt><dd>macOS treats each new version as a new app, so Croppet asks for Screen Recording again the first time you capture. Allow it, then quit and reopen Croppet. If captures stay blocked, or you are on version 1.0.0, run <code>tccutil reset ScreenCapture io.github.purdueja.croppet</code>, then capture again and allow it.</dd></div>
+    <div><dt>Captures stopped after an update on my Mac. What now?</dt><dd>macOS treats each new version as a new app, so Croppet asks for Screen Recording again after an update. Allow it, then quit and reopen Croppet. If captures stay blocked, or you are on version 1.0.0, run <code>tccutil reset ScreenCapture io.github.purdueja.croppet</code>, then capture again and allow it.</dd></div>
   </dl>
 </section>
 </main>

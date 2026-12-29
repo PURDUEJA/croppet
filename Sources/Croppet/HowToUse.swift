@@ -74,6 +74,9 @@ enum HowToUse {
                 step("Press the new keys together. Press Esc if you want no keys for it."),
                 item("Put them back", "Click “Reset all” to return every shortcut to how it was.", "arrow.counterclockwise"),
             ]),
+            Part(title: "Get the newest version", lines: [
+                item("Update", "Click the Croppet icon. When there is a new version, an Update button appears at the top. Click it, and Croppet installs it and opens again.", "arrow.down.circle"),
+            ]),
             Part(title: "If something goes wrong", lines: [
                 item("Your Mac asks for permission", "Open System Settings, then Privacy & Security, then Screen & System Audio Recording. Turn on Croppet, then quit and reopen it. Your Mac asks again after each update.", "lock"),
                 item("The keys do nothing", "Another app may be using them. Choose different ones.", "keyboard"),
