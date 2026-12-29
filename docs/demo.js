@@ -74,7 +74,7 @@ const stage = $('stage'), canvas = $('screen'), ctx = canvas.getContext('2d'), t
 const sheet = document.createElement('canvas');
 const SCALE = 2;
 const touch = matchMedia('(pointer: coarse)').matches;
-let W = 0, H = 0, sel = null, marks = [], draft = null, drag = null, editor = null, picker = null;
+let W = 0, H = 0, sel = null, lasso = null, marks = [], draft = null, drag = null, editor = null, picker = null;
 let kind = 'gifs';
 let tool = null, color = 'Red', size = 'Medium';
 
@@ -206,17 +206,24 @@ function labelSpot(w, bars) {
   return [above, within, ...beside].find(p => fits(p, 0) && !bars.some(b => hits(p, b))) ?? within;
 }
 
+/// The selected area's outline: the shape drawn with the right button, kept as fractions of the area, or else the whole box.
+function outline(c) {
+  c.beginPath();
+  if (!lasso) return c.rect(sel.x, sel.y, sel.w, sel.h);
+  lasso.forEach(([x, y]) => c.lineTo(sel.x + sel.w * x, sel.y + sel.h * y));
+  c.closePath();
+}
+
 function draw() {
   const bars = placeBars();
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
   ctx.drawImage(sheet, 0, 0, W, H);
   ctx.fillStyle = 'rgb(0 0 0 / .45)';
-  ctx.beginPath(); ctx.rect(0, 0, W, H);
-  if (sel) ctx.rect(sel.x, sel.y, sel.w, sel.h);
-  ctx.fill('evenodd');
+  ctx.fillRect(0, 0, W, H);
   if (sel) {
     ctx.save();
-    ctx.beginPath(); ctx.rect(sel.x, sel.y, sel.w, sel.h); ctx.clip();
+    outline(ctx); ctx.clip();
+    ctx.drawImage(sheet, 0, 0, W, H);
     marks.forEach(m => drawMark(ctx, m));
     if (draft) drawMark(ctx, draft);
     const dots = (r, spots) => spots.forEach(([x, y]) => {
@@ -227,8 +234,12 @@ function draw() {
     if (tool === null) marks.forEach(m => { if (m.r) dots(m.r, CORNERS); });
     ctx.restore();
     ctx.lineWidth = 1;
-    ctx.strokeStyle = '#fff'; ctx.strokeRect(sel.x - .5, sel.y - .5, sel.w + 1, sel.h + 1);
-    dots(sel, HANDLES);
+    ctx.strokeStyle = '#fff';
+    if (lasso) { outline(ctx); ctx.stroke(); ctx.strokeStyle = 'rgb(255 255 255 / .4)'; }
+    if (drag?.kind !== 'lasso') {
+      ctx.strokeRect(sel.x - .5, sel.y - .5, sel.w + 1, sel.h + 1);
+      dots(sel, HANDLES);
+    }
     const label = `${Math.round(sel.w * SCALE)} × ${Math.round(sel.h * SCALE)}`;
     ctx.font = `500 11px ${FONT}`;
     const at = labelSpot(ctx.measureText(label).width + 12, bars);
@@ -240,7 +251,7 @@ function draw() {
 }
 
 function hint() {
-  if (!sel) return say('Drag across the report to select an area.');
+  if (!sel) return say('Drag across the report to select an area.' + (touch ? '' : ' Hold Shift for a square, or drag with the right button to draw around a shape.'));
   const tail = touch ? ' Then tap Copy or Save.' : ' Right-click to copy.';
   say(tool === null && marks.some(m => m.r) ? 'Drag the picture to move it, or its corner to resize it. Press GIF for more.'
     : tool === null ? (touch ? 'Press GIF to add a picture, or pick a tool and draw.' : 'Drag the area to move it, or a dot to resize it. Press GIF to add a picture.')
@@ -323,25 +334,34 @@ function undo() {
   draw();
 }
 function cancel() {
-  removeText(); sel = null; marks = []; picker = null; buildTools(); draw(); hint();
+  removeText(); sel = lasso = null; marks = []; picker = null; buildTools(); draw(); hint();
   canvas.focus({ preventScroll: true });
 }
 function selectAll() {
   if (marks.length) return;
-  sel = { x: 0, y: 0, w: W, h: H }; draw(); hint();
+  sel = { x: 0, y: 0, w: W, h: H }; lasso = null; draw(); hint();
 }
 function image() {
   commitText();
   const out = el('canvas', { width: Math.round(sel.w * SCALE), height: Math.round(sel.h * SCALE) }), c = out.getContext('2d');
   c.setTransform(SCALE, 0, 0, SCALE, -sel.x * SCALE, -sel.y * SCALE);
+  outline(c); c.clip();  // See-through outside a drawn shape.
   c.drawImage(sheet, 0, 0, W, H);
   marks.forEach(m => drawMark(c, m));
   return new Promise((done, fail) => out.toBlob(b => b ? done(b) : fail(new Error('No image'))));
+}
+/// The app's small note, in the same corner as in the app.
+function showNote() {
+  stage.querySelector('.copied')?.remove();
+  const note = el('div', { className: 'copied', ariaHidden: 'true', innerHTML: '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>Copied' });
+  note.onanimationend = () => note.remove();
+  stage.append(note);
 }
 async function copy() {
   if (!sel) return;
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': image() })]);
+    showNote();
     say(isMoving() ? 'Copied as a still picture. The app copies a moving GIF.' : 'Copied. Paste it into a message or document.');
   } catch { say('Your browser did not allow the copy. Use Save instead.'); }
 }
@@ -403,8 +423,25 @@ canvas.addEventListener('touchstart', e => {
   const p = place(e.touches[0]);
   if (tool === null && (handleAt(p) >= 0 || pictureAt(p))) e.preventDefault();
 }, { passive: false });
+/// The corner opposite a, for a square as large as the drag but inside the picture.
+function square(a, p) {
+  const right = p.x >= a.x, down = p.y >= a.y;
+  const side = Math.min(Math.max(Math.abs(p.x - a.x), Math.abs(p.y - a.y)), right ? W - a.x : a.x, down ? H - a.y : a.y);
+  return { x: a.x + (right ? side : -side), y: a.y + (down ? side : -side) };
+}
+/// The right button draws a shape, so its menu waits until the button comes up. Control-click is the same thing on a Mac.
+let rightButton = false;
+const isRight = e => e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform));
+
 canvas.onpointerdown = e => {
-  if (e.button || e.ctrlKey) return;
+  if (isRight(e) && !drag && !touch) {
+    rightButton = true;
+    menu.hidden = true;
+    drag = { kind: 'right', p: place(e) };
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
+  if (e.button || e.ctrlKey || drag) return;
   if (!menu.hidden) { menu.hidden = true; return; }
   if (picker) { picker = null; buildTools(); draw(); return; }
   const p = place(e), typing = !!editor, h = handleAt(p), picture = h < 0 && pictureAt(p);
@@ -415,7 +452,7 @@ canvas.onpointerdown = e => {
     if (tool === 'text') { if (!typing) drag = { kind: 'text', p }; }
     else if (tool) { draft = { tool, color, size, points: [p] }; drag = { kind: 'draw' }; }
     else drag = { kind: 'move', p, from: { ...sel } };
-  } else if (!marks.length && !typing) { drag = { kind: 'select', p, from: sel }; sel = null; }
+  } else if (!marks.length && !typing) { drag = { kind: 'select', p, from: sel, lasso }; sel = lasso = null; }
   if (drag) canvas.setPointerCapture(e.pointerId);
   draw();
 };
@@ -427,11 +464,25 @@ canvas.onpointermove = e => {
       : inside(p, sel) && tool === null ? 'grab' : inside(p, sel) && tool === 'text' ? 'text' : 'crosshair';
     return;
   }
+  dragTo(p, e.shiftKey);
+};
+function dragTo(p, shift) {
+  if (drag.kind === 'right') {
+    if (Math.hypot(p.x - drag.p.x, p.y - drag.p.y) < 4 || marks.length || editor || inside(drag.p, sel)) return;
+    drag = { kind: 'lasso', points: [drag.p], from: sel, lasso };
+  }
+  drag.last = p;
   const r = drag.from;
-  if (drag.kind === 'select') sel = rect(drag.p, p);
+  if (drag.kind === 'lasso') {
+    drag.points.push(p);
+    const xs = drag.points.map(q => q.x), ys = drag.points.map(q => q.y), x = Math.min(...xs), y = Math.min(...ys);
+    sel = { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+    lasso = drag.points.map(q => [(q.x - x) / (sel.w || 1), (q.y - y) / (sel.h || 1)]);
+  } else if (drag.kind === 'select') sel = rect(drag.p, shift ? square(drag.p, p) : p);
   else if (drag.kind === 'move') sel = { ...r, x: clamp(r.x + p.x - drag.p.x, 0, W - r.w), y: clamp(r.y + p.y - drag.p.y, 0, H - r.h) };
   else if (drag.kind === 'resize') {
     const [x, y] = drag.spot;
+    if (shift && x !== .5 && y !== .5) p = square({ x: x ? r.x : r.x + r.w, y: y ? r.y : r.y + r.h }, p);
     sel = rect({ x: x === 0 ? p.x : r.x, y: y === 0 ? p.y : r.y }, { x: x === 1 ? p.x : r.x + r.w, y: y === 1 ? p.y : r.y + r.h });
   } else if (drag.kind === 'move-picture') {
     // Its middle stays inside the area, so it can always be picked up again.
@@ -446,37 +497,45 @@ canvas.onpointermove = e => {
     if (tool === 'pen' || tool === 'highlighter') draft.points.push(p); else draft.points[1] = p;
   }
   draw();
-};
+}
+// Shift takes effect at once, even while the mouse is still.
+for (const type of ['keydown', 'keyup']) document.addEventListener(type, e => {
+  if (e.key === 'Shift' && drag?.last && (drag.kind === 'select' || drag.kind === 'resize')) dragTo(drag.last, type === 'keydown');
+});
 canvas.onpointerup = () => {
   const done = drag;
+  // Windows asks for the menu just after the button comes up, a Mac as it goes down.
+  if (rightButton) setTimeout(() => { rightButton = false; }, 50);
+  if (done?.kind === 'right') { drag = null; openMenu(done.p); return; }
   if (draft?.points.length > 1) marks.push(draft);
   draft = drag = null;
-  if (sel && (sel.w < 3 || sel.h < 3)) sel = null;
+  if (sel && (sel.w < 3 || sel.h < 3)) sel = lasso = null;
   if (done?.kind === 'text') beginText(done.p);
   draw();
   if (done) hint();
 };
-canvas.onpointercancel = () => { if (drag?.from) sel = drag.from; if (drag?.start) drag.mark.r = drag.start; draft = drag = null; draw(); };
+canvas.onpointercancel = () => { rightButton = false; if (drag?.from !== undefined) sel = drag.from; if (drag?.lasso !== undefined) lasso = drag.lasso; if (drag?.start) drag.mark.r = drag.start; draft = drag = null; draw(); };
 
 canvas.oncontextmenu = e => {
   e.preventDefault();
-  if (touch) return;
+  // A keyboard-opened menu has no pointer position, so place() clamps it into the picture.
+  if (!touch && !rightButton) openMenu(place(e));
+};
+function openMenu(p) {
   const item = (name, key, run, off) => {
     const b = el('button', { type: 'button', role: 'menuitem', disabled: !!off }, name, el('span', { textContent: key, ariaHidden: 'true' }));
     b.onclick = () => { menu.hidden = true; canvas.focus({ preventScroll: true }); run(); };
     return b;
   };
   const keys = letter => onWindows() ? 'Ctrl+' + letter : '⌘' + letter;
-  const picture = pictureAt(place(e))?.mark;
+  const picture = pictureAt(p)?.mark;
   menu.replaceChildren(...picture ? [item('Remove Picture', '', () => { marks = marks.filter(m => m !== picture); draw(); hint(); }), el('hr')] : [], item('Copy', keys('C'), copy, !sel), item('Save…', keys('S'), save, !sel), el('hr'),
     item('Undo', keys('Z'), undo, !marks.length && !editor), item('Select Entire Screen', keys('A'), selectAll, marks.length), el('hr'), item('Cancel', onWindows() ? 'Esc' : 'esc', cancel));
   menu.hidden = false;
-  // A keyboard-opened menu has no pointer position, so place() clamps it into the picture.
-  const p = place(e);
   menu.style.left = Math.min(p.x, W - 224) + 'px';
   menu.style.top = Math.min(p.y, H - menu.offsetHeight - 8) + 'px';
   menu.querySelector('button:enabled').focus({ preventScroll: true });
-};
+}
 menu.onkeydown = e => {
   const items = [...menu.querySelectorAll('button:enabled')], i = items.indexOf(document.activeElement);
   if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
@@ -516,6 +575,7 @@ stage.onkeydown = e => {
 };
 
 function start() {
+  lasso = null;
   const narrow = W < 700, left = narrow ? 16 : Math.max(120, W * .13);
   sel = narrow ? { x: left, y: 36, w: W - 32, h: H - 64 } : { x: left, y: 66, w: W - left * 2, h: H - 128 };
   addPicture('gifs-dance', 480, 360);

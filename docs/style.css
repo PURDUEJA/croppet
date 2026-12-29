@@ -184,6 +184,11 @@ html:not([data-os]) .os-switch { display: none; }
 .picker { position: absolute; display: flex; gap: 2px; padding: 5px; background: #212121; border: 1px solid #484848; border-radius: 12px; }
 .type-here { position: absolute; z-index: 1; padding: 0; border: 0; outline: 1px dashed #1f6fe5; background: none; font-family: inherit; font-weight: 600; line-height: 1.2; }
 .type-here:focus-visible { outline: 1px dashed #1f6fe5; outline-offset: 3px; }
+/* The app shows it by the clock on Windows and under the menu bar on a Mac. */
+.copied { position: absolute; z-index: 5; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px; padding: 6px 12px; color: #fff; background: #212121; border: 1px solid #484848; border-radius: 1rem; font-size: 13px; font-weight: 500; line-height: 1.3; pointer-events: none; animation: note 2s both; }
+[data-os=windows] .copied { top: auto; bottom: 12px; }
+.copied svg { width: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes note { 0%, 100% { opacity: 0; } 10%, 90% { opacity: 1; } }
 .context-menu { position: absolute; z-index: 4; width: 216px; padding: 5px; background: #ececec; border: 1px solid #bbb; border-radius: 8px; box-shadow: 0 8px 24px #0003; font-size: 14px; }
 .context-menu button { display: flex; justify-content: space-between; width: 100%; padding: 5px 10px; font: inherit; color: inherit; background: none; border: 0; border-radius: 5px; text-align: start; }
 .context-menu button:is(:hover, :focus-visible):not(:disabled) { color: #fff; background: #1f6fe5; outline: 0; }
@@ -302,6 +307,7 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .7
   .gifs .kinds button { width: auto; }
   .gifs .found button { width: auto; height: auto; }
   .keys-note { display: none; }
+  [data-os] .copied { top: 12px; bottom: auto; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html:not([data-moving]) .sprite { animation-play-state: paused; } }
 .whole { white-space: nowrap; }
