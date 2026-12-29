@@ -97,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let image = try await Self.pictures(of: [screen]).first?.1 else { return NSSound.beep() }
         let rep = NSBitmapImageRep(cgImage: image)
         rep.size = screen.frame.size
-        if !Canvas.copy(rep) { NSSound.beep() }
+        if Canvas.copy(rep) { CopiedNote.show(on: screen) } else { NSSound.beep() }
     }
 
     private static func pictures(of screens: [NSScreen]) async throws -> [(NSScreen, CGImage)] {
@@ -121,10 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func show(_ pictures: [(NSScreen, CGImage)], copyingAtOnce: Bool) {
         state.tool = nil
         panels = pictures.map { OverlayPanel(frame: $0.frame, image: $1, state: state) }
-        for panel in panels {
+        for (panel, screen) in zip(panels, pictures.map(\.0)) {
             let canvas = panel.canvas
             canvas.copiesAtOnce = copyingAtOnce
             canvas.onClose = { [weak self] in self?.closeOverlay() }
+            canvas.onCopy = { CopiedNote.show(on: screen) }
             canvas.onSave = { [weak self] in self?.save($0) }
             canvas.mayStartSelection = { [weak self] in
                 let others = self?.panels.map(\.canvas).filter { $0 !== canvas } ?? []

@@ -129,6 +129,13 @@ namespace Croppet
             SetWindowPos(window, new IntPtr(-1), x, y, 0, 0, noSize | noActivate);
         }
 
+        /// <summary>Makes a see-through window ignore the mouse and never take the keyboard.</summary>
+        internal static void LetClicksThrough(IntPtr window)
+        {
+            const int extendedStyle = -20, transparent = 0x20, noActivate = 0x08000000;
+            SetWindowLong(window, extendedStyle, GetWindowLong(window, extendedStyle) | transparent | noActivate);
+        }
+
         /// <summary>Leaves a window out of Alt+Tab, and turns off opening animations and rounded corners.</summary>
         internal static void MakePlain(IntPtr window)
         {

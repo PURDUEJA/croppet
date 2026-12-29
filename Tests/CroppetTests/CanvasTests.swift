@@ -139,8 +139,9 @@ struct CanvasTests {
     @Test func instantCaptureCopiesAsSoonAsAnAreaIsSelected() throws {
         let restore = keepClipboard()
         defer { restore() }
-        var closed = 0
+        var closed = 0, noted = 0
         canvas.onClose = { closed += 1 }
+        canvas.onCopy = { noted += 1 }
         canvas.copiesAtOnce = true
         drag(100, 100, 101, 101)
         #expect(closed == 0)
@@ -152,7 +153,20 @@ struct CanvasTests {
         lasso((100, 100), (100, 200), (200, 200))
         #expect(closed == 2)
         canvas.selectEverything()
-        #expect(closed == 3)
+        #expect(closed == 3 && noted == 3)
+    }
+
+    @Test func copiedNoteStaysOutOfTheWayAndLeaves() async throws {
+        let screen = try #require(NSScreen.main)
+        CopiedNote.show(on: screen)
+        let first = try #require(CopiedNote.current)
+        #expect(first.isVisible && first.ignoresMouseEvents && !first.isKeyWindow)
+        #expect(screen.visibleFrame.contains(first.frame) && first.frame.width < 120 && first.frame.height < 40)
+        // Copying again replaces it, rather than piling up.
+        CopiedNote.show(on: screen)
+        #expect(!first.isVisible && CopiedNote.current !== first)
+        try await Task.sleep(for: .seconds(3))
+        #expect(CopiedNote.current == nil)
     }
 
     @Test func eachBuildStartsAfreshWithPermissionOnce() throws {

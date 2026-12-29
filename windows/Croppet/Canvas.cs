@@ -25,6 +25,7 @@ namespace Croppet
         /// <summary>Asked before a new selection starts, so another screen can give up its own or refuse.</summary>
         public Func<bool> MayStartSelection = () => true;
         public Action OnClose = delegate { };
+        public Action OnCopy = delegate { };
         public Action<Output> OnSave = delegate { };
 
         /// <summary>Copies as soon as an area is selected, without showing any tools.</summary>
@@ -563,6 +564,7 @@ namespace Croppet
                 SystemSounds.Beep.Play();
                 return;
             }
+            OnCopy();
             OnClose();
         }
 

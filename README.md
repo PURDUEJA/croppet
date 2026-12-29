@@ -74,7 +74,7 @@ scripts/install.sh
 1. Press Ctrl+Shift+9 on Windows or ⇧⌘9 on a Mac, or click the icon and choose Capture Area.
 2. Drag to select an area. Hold Shift for a perfect square, or drag with the right button to draw around any shape. Drag the dots to resize it, or drag inside it to move it.
 3. Press GIF to add a picture, or pick a tool and draw. The colour and size buttons open small pickers.
-4. Right-click and choose Copy.
+4. Right-click and choose Copy. A small "Copied" note appears in the corner for a moment.
 
 When you draw around a shape, everything outside the line is see-through in the copied or saved picture. Apps that take only plain pictures from the clipboard may show it as white or black.
 

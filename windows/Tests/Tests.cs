@@ -620,6 +620,14 @@ namespace Croppet
             }
         }
 
+        public void CopiedNoteIsSmallAndInTheCorner()
+        {
+            var pill = (FrameworkElement)new CopiedNote().Content;
+            pill.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            Check(pill.DesiredSize.Width > 50 && pill.DesiredSize.Width < 120 && pill.DesiredSize.Height < 40, pill.DesiredSize.ToString());
+            Equal(CopiedNote.Place(new Rect(-1920, 0, 1920, 1040), new Size(90, 30), 12), new Point(-102, 998));
+        }
+
         public void TrayIconsAreDrawnAtEveryScale()
         {
             foreach (var size in new[] { 16, 20, 24, 28, 32, 48 })

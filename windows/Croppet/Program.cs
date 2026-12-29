@@ -237,6 +237,7 @@ namespace Croppet
             try
             {
                 CloseDropdown();
+                CopiedNote.Dismiss();
                 previousWindow = Native.GetForegroundWindow();
                 // Wait for the dropdown to leave the screen, so it is not in the picture.
                 Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
@@ -259,11 +260,13 @@ namespace Croppet
         /// <summary>Copies the whole of the screen the pointer is on.</summary>
         private static void CopyScreen()
         {
-            var area = Forms.Screen.FromPoint(Forms.Cursor.Position).Bounds;
+            var screen = Forms.Screen.FromPoint(Forms.Cursor.Position);
+            var area = screen.Bounds;
             var picture = Native.Picture(new Int32Rect(area.X, area.Y, area.Width, area.Height));
             try
             {
                 Clipboard.SetDataObject(MarkupCanvas.ClipboardData(MarkupCanvas.AtScale(picture, Native.ScaleAt(area.X, area.Y))), true);
+                CopiedNote.Show(FreeArea(screen));
             }
             catch (ExternalException)  // Another app is holding the clipboard.
             {
@@ -287,6 +290,7 @@ namespace Croppet
                 overlays.Add(overlay);
                 canvas.CopiesAtOnce = copyingAtOnce;
                 canvas.OnClose = CloseOverlays;
+                canvas.OnCopy = () => CopiedNote.Show(FreeArea(Forms.Screen.FromRectangle(overlay.Area)));
                 canvas.OnSave = Save;
                 canvas.MayStartSelection = () =>
                 {

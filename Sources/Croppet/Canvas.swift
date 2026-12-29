@@ -21,6 +21,7 @@ final class Canvas: NSView, NSTextViewDelegate {
     /// Asked before a new selection starts, so another screen can give up its own or refuse.
     var mayStartSelection: () -> Bool = { true }
     var onClose: () -> Void = {}
+    var onCopy: () -> Void = {}
     var onSave: (Output) -> Void = { _ in }
 
     /// Copies as soon as an area is selected, without showing any tools.
@@ -488,6 +489,7 @@ final class Canvas: NSView, NSTextViewDelegate {
         if isMoving { return copyGif() }
         guard let rep = render() else { return }
         guard Self.copy(rep) else { return NSSound.beep() }
+        onCopy()
         onClose()
     }
 
@@ -504,6 +506,7 @@ final class Canvas: NSView, NSTextViewDelegate {
         commitText()
         guard let picture else { return }
         guard CopiedGif.copy(picture) else { return NSSound.beep() }
+        onCopy()
         onClose()
     }
 
