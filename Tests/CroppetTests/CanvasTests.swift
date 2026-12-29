@@ -169,14 +169,14 @@ struct CanvasTests {
         #expect(CopiedNote.current == nil)
     }
 
-    @Test func eachBuildStartsAfreshWithPermissionOnce() throws {
+    @Test func eachSignatureStartsAfreshWithPermissionOnce() throws {
         let name = "io.github.purdueja.croppet.tests", settings = try #require(UserDefaults(suiteName: name))
         settings.removePersistentDomain(forName: name)
         defer { settings.removePersistentDomain(forName: name) }
         settings.set(true, forKey: "askedForScreenRecording")  // Coming from 1.0.
         #expect(Permission.needsFreshStart(for: "a", in: settings) && !Permission.needsFreshStart(for: "a", in: settings))
         #expect(Permission.needsFreshStart(for: "b", in: settings) && !Permission.needsFreshStart(for: "b", in: settings))
-        #expect(Permission.build.count == 40)
+        #expect(Permission.signature != "unsigned")
     }
 
     @Test func onlyNewerVersionsAreOffered() {
@@ -200,15 +200,17 @@ struct CanvasTests {
             let sign = try Process.run(URL(filePath: "/usr/bin/codesign"), arguments: ["--force", "--sign", "-", app.path])
             sign.waitUntilExit()
         }
+        let anyone = #"identifier "io.github.purdueja.croppet""#
         try make()
-        #expect(Updates.isCroppet("2.0.0", at: app))
-        #expect(!Updates.isCroppet("2.0.1", at: app))
+        #expect(!Updates.isCroppet("2.0.0", at: app), "not signed with Croppet's certificate")
+        #expect(Updates.isCroppet("2.0.0", at: app, signed: anyone))
+        #expect(!Updates.isCroppet("2.0.1", at: app, signed: anyone))
         try Data("changed".utf8).write(to: app.appending(path: "Contents/extra"))
-        #expect(!Updates.isCroppet("2.0.0", at: app))
+        #expect(!Updates.isCroppet("2.0.0", at: app, signed: anyone))
         try make(id: "com.example.other")
-        #expect(!Updates.isCroppet("2.0.0", at: app))
+        #expect(!Updates.isCroppet("2.0.0", at: app, signed: #"identifier "com.example.other""#))
         try make(oldest: "99.0")
-        #expect(!Updates.isCroppet("2.0.0", at: app))
+        #expect(!Updates.isCroppet("2.0.0", at: app, signed: anyone))
     }
 
     @Test func cropIsFullResolutionAndRightWayUp() throws {

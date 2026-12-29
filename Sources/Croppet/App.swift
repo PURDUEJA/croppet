@@ -199,8 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func askForPermission() {
-        // macOS shows its own prompt once for each build; after that we have to point the way.
-        if Permission.needsFreshStart(for: Permission.build) {
+        // macOS shows its own prompt once for each signature; after that we have to point the way.
+        if Permission.needsFreshStart(for: Permission.signature) {
             Permission.forget()
             CGRequestScreenCaptureAccess()
             return

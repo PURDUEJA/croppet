@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds build/Croppet.app. Add --dmg to also make the file people download, such as build/Croppet-1.2.3-Installer.dmg.
 # GIFs need a KLIPY key. It comes from KLIPY_KEY, or --ask-key asks for it and shows nothing as you paste.
+# Releases are signed with the certificate in SIGNING_CERTIFICATE and SIGNING_PASSWORD. Without it, macOS treats each build as a new app.
 # --keep-key: for development, reuses the key in the copy of Croppet that is already in /Applications.
 # --keep-permission: for development, see below.
 set -euo pipefail
@@ -12,7 +13,9 @@ APP=build/Croppet.app
 DMG=build/Croppet-$VERSION-Installer.dmg
 
 KEY=${KLIPY_KEY:-}
-unset KLIPY_KEY  # No other program needs to see it.
+CERTIFICATE=${SIGNING_CERTIFICATE:-}
+PASSWORD=${SIGNING_PASSWORD:-}
+unset KLIPY_KEY SIGNING_CERTIFICATE SIGNING_PASSWORD  # No other program needs to see them.
 if [[ " $* " == *" --ask-key "* ]]; then
   read -rsp "Paste the KLIPY key, then press Return: " KEY && echo
 fi
@@ -56,7 +59,21 @@ strip -S "$APP/Contents/MacOS/Croppet"  # Debug info holds the builder's folder 
 # The hardened runtime stops other programs loading code into Croppet to borrow its Screen Recording permission.
 SIGN=(codesign --force --sign - --options runtime --identifier "$ID")
 LOCAL="Croppet local testing"  # A self-signed certificate, if this Mac's keychain has one with this name.
-if [[ " $* " == *" --keep-permission "* ]] && security find-identity -p codesigning | grep -q "\"$LOCAL\""; then
+if [[ -n "$CERTIFICATE" ]]; then
+  # For GitHub's machines. The certificate goes into a keychain of its own, which is removed again.
+  [[ -n "${GITHUB_ACTIONS:-}" ]] || { echo "Signing with the release certificate changes the keychain settings, so it only runs on GitHub." >&2; exit 1; }
+  SAFE=$(mktemp -d)
+  trap 'security list-keychains -d user -s login.keychain-db; security delete-keychain "$SAFE/croppet.keychain-db" 2>/dev/null || true; rm -rf "$SAFE"' EXIT
+  base64 -d <<< "$CERTIFICATE" > "$SAFE/croppet.p12"
+  security create-keychain -p "$PASSWORD" "$SAFE/croppet.keychain-db"
+  security unlock-keychain -p "$PASSWORD" "$SAFE/croppet.keychain-db"
+  security import "$SAFE/croppet.p12" -k "$SAFE/croppet.keychain-db" -P "$PASSWORD" -T /usr/bin/codesign > /dev/null
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" "$SAFE/croppet.keychain-db" > /dev/null
+  security list-keychains -d user -s "$SAFE/croppet.keychain-db"  # codesign only looks in keychains on this list.
+  # Picked by fingerprint, because a name also matches other certificates that contain it.
+  FINGERPRINT=$(security find-identity -p codesigning "$SAFE/croppet.keychain-db" | grep -oE '[0-9A-F]{40}' | head -1)
+  SIGN=(codesign --force --sign "$FINGERPRINT" --options runtime --identifier "$ID")
+elif [[ " $* " == *" --keep-permission "* ]] && security find-identity -p codesigning | grep -q "\"$LOCAL\""; then
   SIGN=(codesign --force --sign "$LOCAL" --options runtime --identifier "$ID")
 elif [[ " $* " == *" --keep-permission "* ]]; then
   # shortcut: identified by name only, so rebuilding keeps the Screen Recording permission, but so could any

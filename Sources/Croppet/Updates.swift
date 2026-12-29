@@ -7,6 +7,9 @@ final class Updates: NSObject, ObservableObject, URLSessionTaskDelegate {
     /// GitHub sends this address on to the newest published version, so where it points says which one that is.
     nonisolated static let page = URL(string: "https://github.com/PURDUEJA/croppet/releases/latest")!
 
+    /// Every release is signed with Croppet's own certificate, and this is its fingerprint. Nothing else may replace the app.
+    nonisolated static let signature = #"identifier "io.github.purdueja.croppet" and certificate leaf = H"210E812E59C75D6A9304B42DDDA71548B87AFF36""#
+
     /// How the app is started after an update.
     nonisolated static let updated = "--updated"
 
@@ -77,8 +80,8 @@ final class Updates: NSObject, ObservableObject, URLSessionTaskDelegate {
         }
     }
 
-    /// Whether this is an undamaged copy of that version, which this Mac can run.
-    nonisolated static func isCroppet(_ version: String, at app: URL) -> Bool {
+    /// Whether this is an undamaged and properly signed copy of that version, which this Mac can run.
+    nonisolated static func isCroppet(_ version: String, at app: URL, signed signature: String = signature) -> Bool {
         // Read from the file, because Bundle remembers what used to be at an address.
         guard let data = try? Data(contentsOf: app.appending(path: "Contents/Info.plist")),
               let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
@@ -87,10 +90,11 @@ final class Updates: NSObject, ObservableObject, URLSessionTaskDelegate {
               let oldest = info["LSMinimumSystemVersion"] as? String else { return false }
         let system = ProcessInfo.processInfo.operatingSystemVersion
         guard oldest.compare("\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)", options: .numeric) != .orderedDescending else { return false }
-        var code: SecStaticCode?
+        var code: SecStaticCode?, rule: SecRequirement?
         let everything = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
-        return SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess
-            && code.map { SecStaticCodeCheckValidity($0, everything, nil) == errSecSuccess } == true
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString(signature as CFString, [], &rule) == errSecSuccess, let rule else { return false }
+        return SecStaticCodeCheckValidity(code, everything, rule) == errSecSuccess
     }
 
     /// Starts the app again once this copy has quit.

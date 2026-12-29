@@ -1,25 +1,26 @@
 import Foundation
 import Security
 
-/// macOS ties Screen Recording to the exact build. After an update the old permission still looks switched on in
-/// System Settings but no longer works, so each new build clears it and asks again.
+/// macOS ties Screen Recording to the app's signature. Releases all have the same one, so the permission lasts. If the
+/// signature changes, as it did after version 1.3.0 and does with every build made from source, the old permission still
+/// looks switched on in System Settings but no longer works. So the app clears it and asks again.
 enum Permission {
     static let setting = "askedForScreenRecordingBy"
 
-    /// What macOS knows this build by.
-    static var build: String {
-        var code: SecCode?, file: SecStaticCode?, info: CFDictionary?
+    /// What macOS knows this app by: its certificate, or the exact build if it has none.
+    static var signature: String {
+        var code: SecCode?, file: SecStaticCode?, rule: SecRequirement?, text: CFString?
         guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
               SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file,
-              SecCodeCopySigningInformation(file, [], &info) == errSecSuccess,
-              let hash = (info as? [CFString: Any])?[kSecCodeInfoUnique] as? Data else { return "unsigned" }
-        return hash.map { String(format: "%02x", $0) }.joined()
+              SecCodeCopyDesignatedRequirement(file, [], &rule) == errSecSuccess, let rule,
+              SecRequirementCopyString(rule, [], &text) == errSecSuccess, let text else { return "unsigned" }
+        return text as String
     }
 
-    /// True once for each build, so that saying no is not undone every time.
-    static func needsFreshStart(for build: String, in settings: UserDefaults = .standard) -> Bool {
-        guard settings.string(forKey: setting) != build else { return false }
-        settings.set(build, forKey: setting)
+    /// True once for each signature, so that saying no is not undone every time.
+    static func needsFreshStart(for signature: String, in settings: UserDefaults = .standard) -> Bool {
+        guard settings.string(forKey: setting) != signature else { return false }
+        settings.set(signature, forKey: setting)
         settings.removeObject(forKey: "askedForScreenRecording")  // Version 1.0 kept this instead.
         return true
     }

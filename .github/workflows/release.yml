@@ -23,10 +23,16 @@ jobs:
           persist-credentials: false
           fetch-depth: 0  # The release notes are written from the commits since the last version.
       - run: scripts/test.sh
-      # Only the two build steps get the key.
+      # Only the build steps get the secrets.
       - run: scripts/build.sh --dmg
         env:
           KLIPY_KEY: ${{ secrets.KLIPYAPIPROD }}
+          SIGNING_CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+      # Otherwise Croppet would refuse the update.
+      - name: Check it is signed with Croppet's certificate
+        run: |
+          codesign --verify --strict -R="$(sed -n 's/.*let signature = #"\(.*\)"#$/\1/p' Sources/Croppet/Updates.swift)" build/Croppet.app
       - name: Check GIFs are included
         run: test -s build/Croppet.app/Contents/Resources/gifs.bin
       - name: Check the tag matches the app's version
