@@ -298,12 +298,14 @@ struct GifTests {
         ]
         for (name, close) in ways {
             canvas.togglePicker(.gif)
-            state.gifs.query = "cats"
             try await Task.sleep(for: .seconds(0.2))
+            // Close well before the search is due, even on a slow machine.
+            state.gifs.query = "cats"
+            try await Task.sleep(for: .seconds(0.05))
             let asked = FakeServer.asked.count
             close()
             #expect(canvas.picker != .gif && state.gifs.query.isEmpty, "\(name)")
-            try await Task.sleep(for: .seconds(0.25))
+            try await Task.sleep(for: .seconds(0.45))
             #expect(FakeServer.asked.count == asked, "\(name)")
             #expect(panel.firstResponder === canvas, "\(name)")
         }
