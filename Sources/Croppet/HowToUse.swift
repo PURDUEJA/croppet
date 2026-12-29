@@ -78,7 +78,7 @@ enum HowToUse {
                 item("Update", "Click the Croppet icon. When there is a new version, an Update button appears at the top. Click it, and Croppet installs it and opens again.", "arrow.down.circle"),
             ]),
             Part(title: "If something goes wrong", lines: [
-                item("Your Mac asks for permission", "Open System Settings, then Privacy & Security, then Screen & System Audio Recording. Turn on Croppet, then quit and reopen it. Your Mac asks again after each update.", "lock"),
+                item("Your Mac asks for permission", "Open System Settings, then Privacy & Security, then Screen & System Audio Recording. Turn on Croppet, then quit and reopen it.", "lock"),
                 item("The keys do nothing", "Another app may be using them. Choose different ones.", "keyboard"),
                 item("The icon is missing", "Open Croppet again from your Applications folder to see its menu.", "viewfinder"),
             ]),

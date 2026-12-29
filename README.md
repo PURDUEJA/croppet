@@ -26,7 +26,7 @@ Try it in your browser: https://purdueja.github.io/croppet/
 ## Install on Windows
 
 1. Download the Windows installer, which ends in `.msi`, from the [latest release](https://github.com/PURDUEJA/croppet/releases/latest) and open it. It installs for you only and needs no administrator rights.
-2. Windows may say it protected your PC, because the app is not registered with Microsoft. Choose More info, then Run anyway. You only do this once per version.
+2. Windows may say it protected your PC, because the app is not registered with Microsoft. Choose More info, then Run anyway. You only do this when you install from a download, not when Croppet updates itself.
 
 Look for the square corner brackets beside the clock. Windows may hide them behind the ^ arrow; drag them onto the taskbar to keep them in view.
 
@@ -35,7 +35,7 @@ Look for the square corner brackets beside the clock. Windows may hide them behi
 1. Download the Mac installer, which ends in `.dmg`, from the [latest release](https://github.com/PURDUEJA/croppet/releases/latest).
 2. Open it and drag Croppet to Applications.
 3. Open Croppet from Applications. macOS blocks it the first time, because the app is not registered with Apple. Choose Done.
-4. Go to System Settings → Privacy & Security, scroll down and choose Open Anyway next to Croppet. You only do this once per version.
+4. Go to System Settings → Privacy & Security, scroll down and choose Open Anyway next to Croppet. You only do this when you install from a download, not when Croppet updates itself.
 
 Look for the square corner brackets in the menu bar.
 
@@ -126,7 +126,7 @@ The pictures come from [KLIPY](https://klipy.com) and need an internet connectio
 
 - A selection stays within one screen.
 - **Windows 11:** Smart App Control, if it is on, can block apps that are not registered with Microsoft, with no way to allow just one.
-- **Mac:** macOS treats each new version of Croppet as a new app, so you allow Screen Recording again after an update. Croppet clears the old permission and asks as soon as it reopens. If captures stay blocked although the permission looks switched on, run `tccutil reset ScreenCapture io.github.purdueja.croppet`, then capture again and allow it.
+- **Mac:** the first time you update from version 1.3.0 or older, macOS asks for Screen Recording once more. Later updates keep the permission. If you build Croppet yourself, macOS asks again after each build. If captures stay blocked although the permission looks switched on, run `tccutil reset ScreenCapture io.github.purdueja.croppet`, then capture again and allow it.
 
 ## Uninstall
 

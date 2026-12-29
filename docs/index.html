@@ -287,11 +287,11 @@
     <h2 id="install-h">Install Croppet</h2>
     <div class="os-switch" data-switch="Install steps"></div>
     <div data-for="mac">
-      <p>Download the app and drag it to Applications. You allow it once for each version.</p>
+      <p>Download the app and drag it to Applications. You allow it once, and after that Croppet can update itself.</p>
       <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/download/v1.3.0/Croppet-1.3.0-Installer.dmg">Download for Mac</a>
     </div>
     <div data-for="windows">
-      <p>Download the installer and open it. It needs no administrator rights. You allow it once for each version.</p>
+      <p>Download the installer and open it. It needs no administrator rights. You allow it once, and after that Croppet can update itself.</p>
       <a class="ts-button" href="https://github.com/PURDUEJA/croppet/releases/download/v1.3.0/Croppet-1.3.0-Installer.msi">Download for Windows</a>
     </div>
   </div>
@@ -335,7 +335,7 @@ powershell -ExecutionPolicy Bypass -File windows\install.ps1</code></pre>
     <div><dt>Can I use ⇧⌘4 for it on a Mac?</dt><dd>Yes. Turn off the macOS shortcut in System Settings under Keyboard, Keyboard Shortcuts, Screenshots. Then click Capture area in the Croppet menu and press ⇧⌘4.</dd></div>
     <div><dt>Why does my computer warn me about it?</dt><dd>Croppet is not registered with Apple or Microsoft, so neither has checked it for malware. GitHub builds each download from the public code and signs a record of it, which you can <a href="https://github.com/PURDUEJA/croppet#check-the-download">check yourself</a>. Building it yourself avoids the warning.</dd></div>
     <div><dt>Windows 11 gives me no way to run it. Why?</dt><dd>Smart App Control may be on. It can block apps that are not registered with Microsoft, and has no setting to allow just one app.</dd></div>
-    <div><dt>Captures stopped after an update on my Mac. What now?</dt><dd>macOS treats each new version as a new app, so Croppet asks for Screen Recording again after an update. Allow it, then quit and reopen Croppet. If captures stay blocked, or you are on version 1.0.0, run <code>tccutil reset ScreenCapture io.github.purdueja.croppet</code>, then capture again and allow it.</dd></div>
+    <div><dt>Captures stopped after an update on my Mac. What now?</dt><dd>The first time you update from version 1.3.0 or older, macOS asks for Screen Recording once more, and later updates keep the permission. Allow it, then quit and reopen Croppet. If captures stay blocked, or you are on version 1.0.0, run <code>tccutil reset ScreenCapture io.github.purdueja.croppet</code>, then capture again and allow it.</dd></div>
   </dl>
 </section>
 </main>
