@@ -186,6 +186,31 @@ struct CanvasTests {
         #expect(Updates.newer("https://example.com/PURDUEJA/croppet/releases/tag/v2.0.0", than: "1.9.0") == nil)
     }
 
+    /// Only an undamaged copy of the version that was asked for may replace the app.
+    @Test func onlyTheRightUpdateIsAccepted() throws {
+        let files = FileManager.default, app = files.temporaryDirectory.appending(path: "\(UUID().uuidString)/Croppet.app")
+        defer { try? files.removeItem(at: app.deletingLastPathComponent()) }
+        func make(id: String = "io.github.purdueja.croppet", version: String = "2.0.0", oldest: String = "14.0") throws {
+            try? files.removeItem(at: app)
+            try files.createDirectory(at: app.appending(path: "Contents/MacOS"), withIntermediateDirectories: true)
+            try files.copyItem(atPath: "/usr/bin/true", toPath: app.path + "/Contents/MacOS/Croppet")
+            let info = ["CFBundleIdentifier": id, "CFBundleShortVersionString": version, "LSMinimumSystemVersion": oldest,
+                        "CFBundleExecutable": "Croppet", "CFBundlePackageType": "APPL"]
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: app.appending(path: "Contents/Info.plist"))
+            let sign = try Process.run(URL(filePath: "/usr/bin/codesign"), arguments: ["--force", "--sign", "-", app.path])
+            sign.waitUntilExit()
+        }
+        try make()
+        #expect(Updates.isCroppet("2.0.0", at: app))
+        #expect(!Updates.isCroppet("2.0.1", at: app))
+        try Data("changed".utf8).write(to: app.appending(path: "Contents/extra"))
+        #expect(!Updates.isCroppet("2.0.0", at: app))
+        try make(id: "com.example.other")
+        #expect(!Updates.isCroppet("2.0.0", at: app))
+        try make(oldest: "99.0")
+        #expect(!Updates.isCroppet("2.0.0", at: app))
+    }
+
     @Test func cropIsFullResolutionAndRightWayUp() throws {
         drag(50, 0, 150, 60)
         let rep = try #require(canvas.render())

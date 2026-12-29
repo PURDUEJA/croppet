@@ -46,6 +46,7 @@ namespace Croppet
                         Dropdown.OpenAtLogin = false;
                         Command.ForgetEverything();
                         CopiedGif.Clear();
+                        Updates.Clear();
                     }
                 }
                 else if (isFirst)
@@ -110,6 +111,7 @@ namespace Croppet
             };
 
             CopiedGif.Clear();
+            Updates.Clear();
             hotKey = new HotKey(Capture);
             hotKey.Register();  // The dropdown says so if this failed.
 
@@ -197,7 +199,7 @@ namespace Croppet
         private void OpenDropdown(Drawing.Point click)
         {
             if (overlays.Count > 0) return;
-            dropdown = new Dropdown(hotKey, () => Capture(Command.Capture), OpenHowToUse, Shutdown, Look.AppsAreDark);
+            dropdown = new Dropdown(hotKey, () => Capture(Command.Capture), OpenHowToUse, InstallUpdate, Shutdown, Look.AppsAreDark);
             dropdown.ShowUpdate(Updates.NewVersion);
             dropdown.Open(new Point(click.X, click.Y), FreeArea(Forms.Screen.FromPoint(click)));
             CheckForUpdate(dropdown);
@@ -217,6 +219,15 @@ namespace Croppet
         {
             await Updates.Check();
             shown.ShowUpdate(Updates.NewVersion);
+        }
+
+        private async void InstallUpdate()
+        {
+            var installing = Updates.Install(Updates.NewVersion, () => isCapturing || overlays.Count > 0);
+            dropdown.ShowUpdate(Updates.NewVersion);
+            await installing;
+            // Still here, so the installer did not get far enough to close this copy.
+            dropdown.ShowUpdate(Updates.NewVersion);
         }
 
         private void CloseDropdown() { if (dropdown != null) dropdown.Dismiss(); }

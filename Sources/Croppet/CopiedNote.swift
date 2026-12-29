@@ -1,18 +1,18 @@
 import AppKit
 import SwiftUI
 
-/// Says "Copied" for a moment in the corner by the menu bar. It is silent, and clicks go straight through it.
+/// Says "Copied", or another word or two, for a moment in the corner by the menu bar. It is silent, and clicks go straight through it.
 final class CopiedNote: NSPanel {
     private(set) static var current: CopiedNote?
 
-    static func show(on screen: NSScreen) {
+    static func show(_ text: String = "Copied", on screen: NSScreen) {
         current?.close()
-        let note = CopiedNote(corner: CGPoint(x: screen.visibleFrame.maxX - 12, y: screen.visibleFrame.maxY - 12))
+        let note = CopiedNote(text, corner: CGPoint(x: screen.visibleFrame.maxX - 12, y: screen.visibleFrame.maxY - 12))
         current = note
         note.alphaValue = 0
         note.orderFrontRegardless()
         note.fade(to: 1)
-        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: text])
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
             note.fade(to: 0) {
                 note.close()
@@ -21,7 +21,7 @@ final class CopiedNote: NSPanel {
         }
     }
 
-    private init(corner: CGPoint) {
+    private init(_ text: String, corner: CGPoint) {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
@@ -30,7 +30,7 @@ final class CopiedNote: NSPanel {
         ignoresMouseEvents = true
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
-        let view = NSHostingView(rootView: Label("Copied", systemImage: "checkmark")
+        let view = NSHostingView(rootView: Label(text, systemImage: "checkmark")
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.white)
             .padding(.horizontal, 12)

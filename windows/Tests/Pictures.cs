@@ -77,7 +77,7 @@ namespace Croppet
 
             using (var hotKey = new HotKey(command => { }))
             {
-                var dropdown = new Dropdown(hotKey, () => { }, () => { }, () => { }, true);
+                var dropdown = new Dropdown(hotKey, () => { }, () => { }, () => { }, () => { }, true);
                 var root = (Grid)dropdown.Content;
                 dropdown.Content = null;
                 var panel = (Border)root.Children[1];

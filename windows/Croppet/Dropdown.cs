@@ -26,6 +26,11 @@ namespace Croppet
         private readonly TextBlock problem = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
         private readonly Button resetAll, update;
         private readonly TextBlock updateText = new TextBlock { Margin = new Thickness(8, 0, 0, 1) };
+        private readonly TextBlock updateProblem = new TextBlock
+        {
+            Text = "Croppet could not update itself. Download the new version and install it like the first time.",
+            FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0),
+        };
         private Command recording;
         private string[] held = new string[0];
         private Func<Size, Point> position;
@@ -34,7 +39,7 @@ namespace Croppet
         private readonly DispatcherTimer clickWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         public DateTime ClosedAt { get; private set; }
 
-        public Dropdown(HotKey hotKey, Action capture, Action howToUse, Action quit, bool dark)
+        public Dropdown(HotKey hotKey, Action capture, Action howToUse, Action install, Action quit, bool dark)
         {
             this.hotKey = hotKey;
             Resources = Look.Styles(dark);
@@ -66,11 +71,15 @@ namespace Croppet
             var news = new StackPanel { Orientation = Orientation.Horizontal };
             news.Children.Add(arrow);
             news.Children.Add(updateText);
-            update = Button("MainButton", news, () => Process.Start(Updates.Page));
+            update = Button("MainButton", news, () =>
+            {
+                if (Updates.HasFailed) Process.Start(Updates.Page);
+                else install();
+            });
+            updateProblem.SetResourceReference(TextBlock.ForegroundProperty, "Problem");
             update.SetResourceReference(BackgroundProperty, "Key");
             update.SetResourceReference(ForegroundProperty, "Text");
             update.Margin = new Thickness(0, 8, 0, 0);
-            AutomationProperties.SetHelpText(update, "Opens the download page");
             ShowUpdate(null);
 
             var link = new TextBlock { Text = "Reset all", FontSize = 11, Foreground = Look.Accent };
@@ -122,7 +131,7 @@ namespace Croppet
             var content = new StackPanel { Margin = new Thickness(13) };
             foreach (var item in new UIElement[]
             {
-                captureButton, update,
+                captureButton, update, updateProblem,
                 Sides(new TextBlock { Text = "Shortcuts", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 11, 0, 0) }, resetAll),
                 hint, rows, problem, divider,
                 Sides(new TextBlock { Text = "Open on startup", VerticalAlignment = VerticalAlignment.Center }, login),
@@ -163,7 +172,11 @@ namespace Croppet
         /// <summary>Offers a newer version, or hides the button when there is none.</summary>
         public void ShowUpdate(string version)
         {
-            updateText.Text = "Update ready: " + version;
+            updateText.Text = Updates.IsInstalling ? "Updating to " + version + "…" : (Updates.HasFailed ? "Download " : "Update to ") + version;
+            update.IsEnabled = !Updates.IsInstalling;
+            update.Opacity = Updates.IsInstalling ? 0.6 : 1;
+            updateProblem.Visibility = version != null && Updates.HasFailed ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetHelpText(update, Updates.HasFailed ? "Opens the download page" : "Installs it and reopens Croppet");
             AutomationProperties.SetName(update, updateText.Text);
             update.Visibility = version == null ? Visibility.Collapsed : Visibility.Visible;
         }

@@ -40,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.closeOverlay() } }
+
+        if CommandLine.arguments.contains(Updates.updated) { finishUpdate() }
     }
 
     @objc private func toggleDropdown() {
@@ -60,11 +62,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openDropdown(at click: CGPoint) {
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(click, $0.frame, false) }) ?? .main else { return }
         let dropdown = DropdownPanel(content: SettingsView(
-            hotKey: hotKey, updates: updates, howToUse: { [weak self] in self?.openHowToUse() }, capture: { [weak self] in self?.capture(.capture) }))
+            hotKey: hotKey, updates: updates, howToUse: { [weak self] in self?.openHowToUse() },
+            update: { [weak self] in self?.update() }, capture: { [weak self] in self?.capture(.capture) }))
         self.dropdown = dropdown
         Task { await updates.check() }
         dropdown.open(at: click, screen: screen.frame, menuBarBottom: min(
             screen.visibleFrame.maxY, screen.frame.maxY - NSStatusBar.system.thickness))
+    }
+
+    private func update() {
+        Task { await updates.install(unlessBusy: { isCapturing || !panels.isEmpty }) }
+    }
+
+    /// Says that the update worked, and deals with the permission now rather than at the next screenshot.
+    private func finishUpdate() {
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, let screen = NSScreen.main {
+            CopiedNote.show("Updated to \(version)", on: screen)
+        }
+        if !CGPreflightScreenCaptureAccess() { askForPermission() }
     }
 
     /// Made afresh each time, because it names the current shortcuts.

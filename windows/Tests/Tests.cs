@@ -250,6 +250,14 @@ namespace Croppet
             Equal(Updates.Newer("https://example.com/PURDUEJA/croppet/releases/tag/v2.0.0", new Version("1.9.0.0")), null);
         }
 
+        public void UpdatesOnlyComeFromGitHub()
+        {
+            Check(Updates.IsFileServer(new Uri("https://release-assets.githubusercontent.com/some/file?name=x")));
+            foreach (var bad in new[] { "http://release-assets.githubusercontent.com/x", "https://githubusercontent.com.example.com/x", "https://example.com/.githubusercontent.com" })
+                Check(!Updates.IsFileServer(new Uri(bad)), bad);
+            Check(!Updates.IsFileServer(new Uri("/file", UriKind.Relative)) && !Updates.IsFileServer(null));
+        }
+
         public void CropIsFullResolutionAndRightWayUp()
         {
             Drag(50, 0, 150, 60);

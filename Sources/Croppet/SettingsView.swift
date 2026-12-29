@@ -7,6 +7,7 @@ struct SettingsView: View {
     let hotKey: HotKey
     @ObservedObject var updates: Updates
     var howToUse: () -> Void = {}
+    var update: () -> Void = {}
     let capture: () -> Void
 
     @State private var shortcuts = Dictionary(uniqueKeysWithValues: Command.allCases.map { ($0, $0.shortcut) })
@@ -25,11 +26,20 @@ struct SettingsView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             if let version = updates.newVersion {
-                Button { NSWorkspace.shared.open(Updates.page) } label: {
-                    Label("Update ready: \(version)", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                Button { updates.hasFailed ? _ = NSWorkspace.shared.open(Updates.page) : update() } label: {
+                    HStack(spacing: 6) {
+                        if updates.isInstalling { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.down.circle") }
+                        Text(updates.isInstalling ? "Updating to \(version)…" : updates.hasFailed ? "Download \(version)" : "Update to \(version)")
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .controlSize(.large)
-                .accessibilityHint("Opens the download page")
+                .disabled(updates.isInstalling)
+                .accessibilityHint(updates.hasFailed ? "Opens the download page" : "Installs it and reopens Croppet")
+                if updates.hasFailed {
+                    Text("Croppet could not update itself. Download the new version and install it like the first time.")
+                        .font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             VStack(alignment: .leading, spacing: 2) {
