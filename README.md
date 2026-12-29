@@ -10,7 +10,8 @@ Try it in your browser: https://purdueja.github.io/croppet/
 
 ## What it does
 
-- Captures any area of the screen with shortcuts you choose.
+- Captures any area of the screen with shortcuts you choose: a box, a perfect square or any shape you draw.
+- Copies an area or the whole screen in one go, without the tools, if you give that a shortcut.
 - Draws freehand lines, straight lines, arrows, boxes, ellipses, highlights and text, in six colours and three sizes. Click finished text with the text tool to edit it. Long text wraps at the edge of the selected area.
 - Adds GIFs, stickers, emojis and memes. KLIPY is the search engine behind them, so you see what is new and popular. Nobody needs an account or a key.
 - Copies or saves a moving GIF when something in the screenshot moves, and a full-resolution PNG when nothing does.
@@ -71,9 +72,11 @@ scripts/install.sh
 ## Use
 
 1. Press Ctrl+Shift+9 on Windows or ⇧⌘9 on a Mac, or click the icon and choose Capture Area.
-2. Drag to select an area. Drag the dots to resize it, or drag inside it to move it.
+2. Drag to select an area. Hold Shift for a perfect square, or drag with the right button to draw around any shape. Drag the dots to resize it, or drag inside it to move it.
 3. Press GIF to add a picture, or pick a tool and draw. The colour and size buttons open small pickers.
 4. Right-click and choose Copy.
+
+When you draw around a shape, everything outside the line is see-through in the copied or saved picture. Apps that take only plain pictures from the clipboard may show it as white or black.
 
 | Windows | Mac | Action |
 | --- | --- | --- |
@@ -85,9 +88,14 @@ scripts/install.sh
 
 ### Settings
 
-<img src="docs/dropdown-windows.png" width="280" alt="The dropdown on Windows: Capture Area, five shortcuts, Open at login, GIFs and stickers, Quit"> <img src="docs/dropdown.png" width="280" alt="The same dropdown on a Mac, with ⌘ shortcuts">
+<img src="docs/dropdown-windows.png" width="280" alt="The dropdown on Windows: Capture Area, seven shortcuts, Open at login, GIFs and stickers, Quit"> <img src="docs/dropdown.png" width="280" alt="The same dropdown on a Mac, with ⌘ shortcuts">
 
-Click the icon to change shortcuts, open Croppet at login or turn GIFs off. To change a shortcut, click it and press the new keys. Esc always cancels and cannot be changed. If the icon is hidden, open Croppet again from the Start menu or Applications to get the same dropdown.
+Click the icon to change shortcuts, open Croppet at login or turn GIFs off. To change a shortcut, click it and press the new keys. Esc always cancels and cannot be changed. If a newer version is out, a button there opens its download page. If the icon is hidden, open Croppet again from the Start menu or Applications to get the same dropdown.
+
+Two more shortcuts skip the tools. They have no keys until you set them, and pressing Delete while changing one clears it again:
+
+- **Copy area instantly** copies the area as soon as you let go of the mouse.
+- **Copy screen instantly** copies the whole screen the pointer is on.
 
 Your system may already use the keys you want for its own screenshots:
 
@@ -102,13 +110,14 @@ Your system may already use the keys you want for its own screenshots:
 
 If anything in the screenshot moves, it is copied and saved as a GIF, otherwise as a PNG. GIFs show at most 256 colours a frame, and large areas are made smaller so the file is not huge. Some apps take only still pictures from the clipboard. For those, save the GIF and attach the file.
 
-The pictures come from [KLIPY](https://klipy.com) and need an internet connection. To stay offline, click the icon and turn off GIFs and stickers.
+The pictures come from [KLIPY](https://klipy.com) and need an internet connection. To hide them, click the icon and turn off GIFs and stickers.
 
 ## Permissions and privacy
 
 - On a Mac, **Screen Recording** is the only permission Croppet asks for. It is used to take a picture of the screen when you start a capture. On Windows it needs no permission.
 - Your screenshots are never uploaded, and Croppet collects nothing about you.
-- Croppet goes online only when you open the GIF menu. What you search for goes straight to KLIPY, which also supplies the pictures, so KLIPY sees it and your IP address, as any website does. No cookies are kept.
+- Croppet goes online for two things. When you open its dropdown, at most once an hour, it asks GitHub which version is the newest. GitHub sees your IP address, and nothing else about you is sent.
+- The other is the GIF menu, and only when you open it. What you search for goes straight to KLIPY, which also supplies the pictures, so KLIPY sees it and your IP address, as any website does. No cookies are kept.
 - Images go only to your clipboard, or to a file when you choose Save. On Windows, copied images are marked so that clipboard sync does not send them to your other devices.
 - It stores your shortcuts, whether to open at login, whether GIFs are on, the web addresses of the pictures you starred and, on a Mac, whether it has already asked for permission. The last GIF you copied is kept as a temporary file so that you can paste it.
 
