@@ -91,9 +91,9 @@ When you draw around a shape, everything outside the line is see-through in the 
 
 <img src="docs/dropdown-windows.png" width="280" alt="The dropdown on Windows: Capture Area, seven shortcuts, Open at login, GIFs and stickers, Quit"> <img src="docs/dropdown.png" width="280" alt="The same dropdown on a Mac, with ⌘ shortcuts">
 
-Click the icon to change shortcuts, open Croppet at login or turn GIFs off. To change a shortcut, click it and press the new keys. Esc always cancels and cannot be changed. If a newer version is out, a button there opens its download page. If the icon is hidden, open Croppet again from the Start menu or Applications to get the same dropdown.
+Click the icon to change shortcuts, open Croppet at login or turn GIFs off. To change a shortcut, click it and press the new keys, or press Esc to leave it without any. Click it again to keep the old keys. While capturing, Esc always cancels. If a newer version is out, a button there opens its download page. If the icon is hidden, open Croppet again from the Start menu or Applications to get the same dropdown.
 
-Two more shortcuts skip the tools. They have no keys until you set them, and pressing Delete while changing one clears it again:
+Two more shortcuts skip the tools. They have no keys until you set them:
 
 - **Copy area instantly** copies the area as soon as you let go of the mouse.
 - **Copy screen instantly** copies the whole screen the pointer is on.

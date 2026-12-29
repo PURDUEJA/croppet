@@ -33,15 +33,17 @@ enum Command: String, CaseIterable {
         }
     }
 
-    var keysLabel: String { shortcut?.label ?? "not set" }
+    /// The name with its keys, for a tooltip.
+    var tip: String { shortcut.map { "\(name) (\($0.label))" } ?? name }
 
+    /// Nil when it has no keys. That is stored as empty data, so that the standard keys do not come back.
     var shortcut: Shortcut? {
         get {
-            UserDefaults.standard.data(forKey: rawValue)
-                .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? standard
+            guard let saved = UserDefaults.standard.data(forKey: rawValue) else { return standard }
+            return saved.isEmpty ? nil : (try? JSONDecoder().decode(Shortcut.self, from: saved)) ?? standard
         }
         nonmutating set {
-            UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: rawValue)
+            UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: rawValue)
         }
     }
 

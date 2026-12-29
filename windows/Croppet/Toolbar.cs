@@ -116,9 +116,9 @@ namespace Croppet
         {
             return Row(new[]
             {
-                Action("Undo (" + Command.Undo.Shortcut.Label + ")", "M8 4 3 9l5 5M4 9h10a6 5.5 0 0 1 0 11h-3", () => Undo()),
-                Action("Save (" + Command.Save.Shortcut.Label + ")", "M8 8H5v13h14V8h-3M12 2v13M8 11l4 4 4-4", () => Save()),
-                Action("Copy (" + Command.Copy.Shortcut.Label + ")", "M9 3h7l4 4v10H9zM15 3v5h5M9 7H4v14h11v-4", () => Copy()),
+                Action(Command.Undo.Tip, "M8 4 3 9l5 5M4 9h10a6 5.5 0 0 1 0 11h-3", () => Undo()),
+                Action(Command.Save.Tip, "M8 8H5v13h14V8h-3M12 2v13M8 11l4 4 4-4", () => Save()),
+                Action(Command.Copy.Tip, "M9 3h7l4 4v10H9zM15 3v5h5M9 7H4v14h11v-4", () => Copy()),
                 Action("Cancel (Esc)", "M5 5l14 14M19 5 5 19", () => Close()),
             });
         }

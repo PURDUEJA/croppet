@@ -77,9 +77,9 @@ struct ActionBar: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            button("Undo (\(Command.undo.keysLabel))", "arrow.uturn.backward", action: undo)
-            button("Save (\(Command.save.keysLabel))", "square.and.arrow.down", action: save)
-            button("Copy (\(Command.copy.keysLabel))", "doc.on.doc", action: copy)
+            button(Command.undo.tip, "arrow.uturn.backward", action: undo)
+            button(Command.save.tip, "square.and.arrow.down", action: save)
+            button(Command.copy.tip, "doc.on.doc", action: copy)
             button("Cancel (Esc)", "xmark", action: close)
         }
         .padding(5)

@@ -418,14 +418,22 @@ namespace Croppet
                 Equal(Dropdown.Assign(ModifierKeys.Alt | ModifierKeys.Shift, Key.K, Command.SelectAll, hotKey), null);
                 Equal(Command.SelectAll.Shortcut.Label, "Alt+Shift+K");
 
-                // The instant captures start without keys, take some, and can go back to none. The others always have some.
+                // The instant captures start without keys, take some, and Esc clears them again.
                 Check(Command.CopyArea.Shortcut == null && Command.CopyScreen.Shortcut == null && Command.CopyArea.IsStandard);
                 Check(Dropdown.Assign(ModifierKeys.None, Key.F6, Command.CopyArea, hotKey).Contains("Undo"));
                 Equal(Dropdown.Assign(ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift, Key.F23, Command.CopyArea, hotKey), null);
                 Equal(Command.CopyArea.Shortcut.Label, "Ctrl+Alt+Shift+F23");
-                Equal(Dropdown.Assign(ModifierKeys.None, Key.Delete, Command.CopyArea, hotKey), null);
+                Equal(Dropdown.Assign(ModifierKeys.None, Key.Escape, Command.CopyArea, hotKey), null);
                 Check(Command.CopyArea.Shortcut == null && Command.CopyArea.IsStandard);
-                Check(Dropdown.Assign(ModifierKeys.None, Key.Delete, Command.Undo, hotKey) != null);
+                // The others can be cleared too, and stay clear. Their old keys do nothing and are free for something else.
+                Equal(Dropdown.Assign(ModifierKeys.None, Key.Escape, Command.Save, hotKey), null);
+                Check(Command.Save.Shortcut == null && !Command.Save.IsStandard);
+                Equal(Command.Save.Tip, "Save");
+                Equal(Command.Undo.Tip, "Undo (F6)");
+                Check(!canvas.Perform(ModifierKeys.Control, Key.S));
+                Equal(canvas.Menu().Items.OfType<MenuItem>().First(i => (string)i.Header == "Save…").InputGestureText, "");
+                Equal(Dropdown.Assign(ModifierKeys.Control, Key.S, Command.Copy, hotKey), null);
+                Equal(Command.Copy.Keys, "Ctrl+S");
             }
             // The new keys work on the overlay, the old ones stop, and the right-click menu shows them.
             canvas.Perform(ModifierKeys.Alt | ModifierKeys.Shift, Key.K);

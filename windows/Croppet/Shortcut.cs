@@ -41,14 +41,16 @@ namespace Croppet
             Standard = new Shortcut(modifiers, key);
         }
 
-        /// <summary>Null when it has no keys.</summary>
+        /// <summary>Null when it has no keys. That is stored as empty text, so that the standard keys do not come back.</summary>
         public Shortcut Shortcut
         {
             get
             {
                 using (var settings = Registry.CurrentUser.OpenSubKey(Settings))
                 {
-                    var saved = settings == null ? null : settings.GetValue(setting) as int?;
+                    var value = settings == null ? null : settings.GetValue(setting);
+                    if (value as string == "") return null;
+                    var saved = value as int?;
                     return (saved.HasValue ? Croppet.Shortcut.FromNumber(saved.Value) : null) ?? Standard;
                 }
             }
@@ -56,9 +58,29 @@ namespace Croppet
             {
                 using (var settings = Registry.CurrentUser.CreateSubKey(Settings))
                 {
-                    if (value == null) settings.DeleteValue(setting, false);
+                    if (value == null) settings.SetValue(setting, "", RegistryValueKind.String);
                     else settings.SetValue(setting, value.Number, RegistryValueKind.DWord);
                 }
+            }
+        }
+
+        /// <summary>Its keys, or nothing when it has none.</summary>
+        public string Keys
+        {
+            get
+            {
+                var now = Shortcut;
+                return now == null ? "" : now.Label;
+            }
+        }
+
+        /// <summary>The name with its keys, for a tooltip.</summary>
+        public string Tip
+        {
+            get
+            {
+                var keys = Keys;
+                return keys.Length == 0 ? Name : Name + " (" + keys + ")";
             }
         }
 

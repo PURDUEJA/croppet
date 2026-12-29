@@ -458,10 +458,10 @@ namespace Croppet
                 menu.Items.Add(item);
             };
             Action line = () => menu.Items.Add(new Separator { Style = (Style)menu.Resources["MenuLine"] });
-            add("Copy", Command.Copy.Shortcut.Label, Selection != null, CopyImage);
-            add("Save…", Command.Save.Shortcut.Label, Selection != null, SaveImage);
+            add("Copy", Command.Copy.Keys, Selection != null, CopyImage);
+            add("Save…", Command.Save.Keys, Selection != null, SaveImage);
             line();
-            add("Undo", Command.Undo.Shortcut.Label, Annotations.Count > 0 || Editor != null, Undo);
+            add("Undo", Command.Undo.Keys, Annotations.Count > 0 || Editor != null, Undo);
             int corner;
             var gif = at == null ? null : GifAt(at.Value, out corner);
             if (gif != null)
@@ -470,7 +470,7 @@ namespace Croppet
                     Annotations.Remove(gif);
                     Refresh();
                 });
-            add("Select Entire Screen", Command.SelectAll.Shortcut.Label, Annotations.Count == 0, SelectEverything);
+            add("Select Entire Screen", Command.SelectAll.Keys, Annotations.Count == 0, SelectEverything);
             line();
             add("Cancel", "Esc", true, () => OnClose());
             return menu;

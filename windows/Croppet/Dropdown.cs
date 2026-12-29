@@ -204,8 +204,7 @@ namespace Croppet
         private void UpdateRows()
         {
             hint.Text = recording == null ? "Click one to change it."
-                : "Press the new keys, " + (recording.Standard == null ? "Delete for none, or Esc to go back" : "or Esc to keep the old ones")
-                    + ". If nothing happens, Windows or another app is using those keys.";
+                : "Press the new keys, or Esc for none. Click it again to keep the old ones. If nothing happens, Windows or another app is using those keys.";
             resetAll.Visibility = Command.All.Any(c => !c.IsStandard) ? Visibility.Visible : Visibility.Collapsed;
 
             if (rows.Children.Count == 0)
@@ -306,11 +305,6 @@ namespace Croppet
         /// <summary>Handles a key pressed while recording.</summary>
         public void Press(ModifierKeys modifiers, Key key)
         {
-            if (key == Key.Escape)
-            {
-                StopRecording();
-                return;
-            }
             if (Shortcut.IsModifier(key))
             {
                 ShowHeld(modifiers);
@@ -321,10 +315,10 @@ namespace Croppet
             else ShowProblem(refusal);
         }
 
-        /// <summary>Saves the pressed keys for the command, or returns why they can't be used.</summary>
+        /// <summary>Saves the pressed keys for the command, or returns why they can't be used. Esc leaves it without any.</summary>
         public static string Assign(ModifierKeys modifiers, Key key, Command command, HotKey hotKey)
         {
-            if (command.Standard == null && (key == Key.Delete || key == Key.Back) && (modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0)
+            if (key == Key.Escape)
             {
                 command.Shortcut = null;
                 return null;

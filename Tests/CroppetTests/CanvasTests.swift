@@ -487,14 +487,19 @@ struct CanvasTests {
         #expect(SettingsView.assign(key(kVK_ANSI_K, "k", [.option, .shift]), to: .selectAll) == nil)
         #expect(Command.selectAll.shortcut?.keys == ["⌥", "⇧", "K"])
 
-        // The instant captures start without keys, take some, and can go back to none. The others always have some.
+        // The instant captures start without keys, take some, and Esc clears them again.
         #expect(Command.copyArea.shortcut == nil && Command.copyScreen.shortcut == nil)
         #expect(SettingsView.assign(key(kVK_F6, "", []), to: .copyArea)?.contains("Undo") == true)
         #expect(SettingsView.assign(key(kVK_F19, "", [.control, .option, .shift]), to: .copyArea) == nil)
         #expect(Command.copyArea.shortcut?.label == "⌃⌥⇧F19")
-        #expect(SettingsView.assign(key(kVK_Delete, "\u{7f}", []), to: .copyArea) == nil)
+        #expect(SettingsView.assign(key(kVK_Escape, "\u{1b}", []), to: .copyArea) == nil)
         #expect(Command.copyArea.shortcut == nil)
-        #expect(SettingsView.assign(key(kVK_Delete, "\u{7f}", []), to: .undo) != nil)
+        // The others can be cleared too, and stay clear. Their old keys do nothing and are free for something else.
+        #expect(SettingsView.assign(key(kVK_Escape, "\u{1b}", []), to: .save) == nil)
+        #expect(Command.save.shortcut == nil && Command.save.tip == "Save" && Command.undo.tip == "Undo (F6)")
+        #expect(!canvas.performKeyEquivalent(with: key(kVK_ANSI_S, "s", .command)))
+        #expect(SettingsView.assign(key(kVK_ANSI_S, "s", .command), to: .copy) == nil)
+        #expect(Command.copy.shortcut?.label == "⌘S")
 
         // The new keys work on the overlay, the old ones stop, and the right-click menu shows them.
         panel.sendEvent(key(kVK_ANSI_K, "k", [.option, .shift]))

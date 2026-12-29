@@ -91,9 +91,8 @@ struct SettingsView: View {
     // MARK: Shortcuts
 
     private var hint: String {
-        guard let recording else { return "Click one to change it." }
-        let keep = recording.standard == nil ? "Delete for none, or Esc to go back" : "or Esc to keep the old ones"
-        return "Press the new keys, \(keep). If nothing happens, macOS is using those keys."
+        recording == nil ? "Click one to change it."
+            : "Press the new keys, or Esc for none. Click it again to keep the old ones. If nothing happens, macOS is using those keys."
     }
 
     private func row(_ command: Command) -> some View {
@@ -142,14 +141,10 @@ struct SettingsView: View {
                 held = Shortcut.symbols(event.modifierFlags)
                 return event
             }
-            if event.keyCode == 53 {
+            problem = Self.assign(event, to: command)
+            if problem == nil {
+                shortcuts[command] = command.shortcut
                 stopRecording()
-            } else {
-                problem = Self.assign(event, to: command)
-                if problem == nil {
-                    shortcuts[command] = command.shortcut
-                    stopRecording()
-                }
             }
             return nil
         }
@@ -165,10 +160,9 @@ struct SettingsView: View {
         problem = blocked
     }
 
-    /// Saves the pressed keys for the command, or returns why they can't be used.
+    /// Saves the pressed keys for the command, or returns why they can't be used. Esc leaves it without any.
     static func assign(_ event: NSEvent, to command: Command) -> String? {
-        if command.standard == nil, [kVK_Delete, kVK_ForwardDelete].contains(Int(event.keyCode)),
-           event.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
+        if Int(event.keyCode) == kVK_Escape {
             command.shortcut = nil
             return nil
         }
