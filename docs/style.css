@@ -97,6 +97,10 @@ html:not([data-os]) .os-switch { display: none; }
 .gallery .wide { grid-column: span 7; }
 .gallery figcaption { margin-top: .9rem; }
 .gallery figcaption b { font-weight: 640; margin-right: .35em; }
+.ways .gallery figure { grid-column: span 4; }
+.ways { padding-top: 0; }
+.ways .shot { height: auto; padding: clamp(1rem, 2vw, 2rem); }
+.ways .shot svg { display: block; width: 100%; border-radius: 6px; font-family: system-ui, sans-serif; }
 .shot { display: grid; place-items: center; height: clamp(19rem, 32vw, 32rem); overflow: hidden; border-radius: 10px; container-type: inline-size; }
 .sky { background: #7cc6e8; } .coral { background: #f2654a; } .leaf { background: #3e9b4f; } .slate { background: var(--slate); }
 .screen { position: relative; display: grid; align-content: start; gap: .45em; padding: 1.5em; border-radius: 8px; background: #fff; font: 400 clamp(.95rem, 3.4cqw, 1.35rem)/1.35 system-ui, sans-serif; }
@@ -272,7 +276,7 @@ pre code { font-size: 1em; overflow-wrap: normal; }
 .questions dd { max-width: 38em; }
 footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 2rem; padding: 2rem var(--edge); background: var(--lemon); }
 
-@media (max-width: 1000px) { .gallery { grid-template-columns: minmax(0, 1fr); } .gallery figure, .gallery .wide { grid-column: auto; } .shot { height: 30rem; } .install ol, .command { grid-column: 1 / -1; } .repo { grid-area: auto; grid-column: 1 / -1; } }
+@media (max-width: 1000px) { .gallery { grid-template-columns: minmax(0, 1fr); } .gallery figure, .gallery .wide, .ways .gallery figure { grid-column: auto; } .shot { height: 30rem; } .install ol, .command { grid-column: 1 / -1; } .repo { grid-area: auto; grid-column: 1 / -1; } }
 @media (max-width: 760px) {
   .hero { grid-template: auto auto auto auto / minmax(0, 1fr); grid-template-areas: "menu" "title" "work" "offer"; min-height: 0; padding-bottom: 3rem; }
   .hero h1 { font-size: min(clamp(2.5rem, 12vw, 5rem), 14vw); margin-top: .8rem; }

@@ -12,6 +12,7 @@ Try it in your browser: https://purdueja.github.io/croppet/
 
 - Captures any area of the screen with shortcuts you choose: a box, a perfect square or any shape you draw.
 - Copies an area or the whole screen in one go, without the tools, if you give that a shortcut.
+- Shows a small, silent "Copied" note in the corner when you copy, and a button in its dropdown when a new version is out.
 - Draws freehand lines, straight lines, arrows, boxes, ellipses, highlights and text, in six colours and three sizes. Click finished text with the text tool to edit it. Long text wraps at the edge of the selected area.
 - Adds GIFs, stickers, emojis and memes. KLIPY is the search engine behind them, so you see what is new and popular. Nobody needs an account or a key.
 - Copies or saves a moving GIF when something in the screenshot moves, and a full-resolution PNG when nothing does.
