@@ -309,5 +309,6 @@ footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .7
   .keys-note { display: none; }
   [data-os] .copied { top: 12px; bottom: auto; }
 }
+@media (pointer: coarse) { .mouse { display: none; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } html:not([data-moving]) .sprite { animation-play-state: paused; } }
 .whole { white-space: nowrap; }
