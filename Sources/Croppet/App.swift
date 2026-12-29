@@ -17,6 +17,7 @@ enum Main {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var dropdown: DropdownPanel?
+    private var howToUse: HowToUseWindow?
     private let state = ToolState()
     private let updates = Updates()
     private var hotKey: HotKey!
@@ -58,11 +59,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openDropdown(at click: CGPoint) {
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(click, $0.frame, false) }) ?? .main else { return }
-        let dropdown = DropdownPanel(content: SettingsView(hotKey: hotKey, updates: updates) { [weak self] in self?.capture(.capture) })
+        let dropdown = DropdownPanel(content: SettingsView(
+            hotKey: hotKey, updates: updates, howToUse: { [weak self] in self?.openHowToUse() }, capture: { [weak self] in self?.capture(.capture) }))
         self.dropdown = dropdown
         Task { await updates.check() }
         dropdown.open(at: click, screen: screen.frame, menuBarBottom: min(
             screen.visibleFrame.maxY, screen.frame.maxY - NSStatusBar.system.thickness))
+    }
+
+    /// Made afresh each time, because it names the current shortcuts.
+    private func openHowToUse() {
+        dropdown?.close()
+        howToUse?.close()
+        let window = HowToUseWindow()
+        howToUse = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     // MARK: Capture

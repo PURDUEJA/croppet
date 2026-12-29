@@ -89,9 +89,9 @@ When you draw around a shape, everything outside the line is see-through in the 
 
 ### Settings
 
-<img src="docs/dropdown-windows.png" width="280" alt="The dropdown on Windows: Capture Area, seven shortcuts, Open at login, GIFs and stickers, Quit"> <img src="docs/dropdown.png" width="280" alt="The same dropdown on a Mac, with ⌘ shortcuts">
+<img src="docs/dropdown-windows.png" width="280" alt="The dropdown on Windows: Capture Area, seven shortcuts, Open on startup, GIFs and stickers, How to use Croppet, Quit"> <img src="docs/dropdown.png" width="280" alt="The same dropdown on a Mac, with ⌘ shortcuts">
 
-Click the icon to change shortcuts, open Croppet at login or turn GIFs off. To change a shortcut, click it and press the new keys, or press Esc to leave it without any. Click it again to keep the old keys. While capturing, Esc always cancels. If a newer version is out, a button there opens its download page. If the icon is hidden, open Croppet again from the Start menu or Applications to get the same dropdown.
+Click the icon to change shortcuts, open Croppet on startup, turn GIFs off or read "How to use Croppet", which explains everything step by step. To change a shortcut, click it and press the new keys, or press Esc to leave it without any. Click it again to keep the old keys. While capturing, Esc always cancels. If a newer version is out, a button there opens its download page. If the icon is hidden, open Croppet again from the Start menu or Applications to get the same dropdown.
 
 Two more shortcuts skip the tools. They have no keys until you set them:
 
@@ -120,7 +120,7 @@ The pictures come from [KLIPY](https://klipy.com) and need an internet connectio
 - Croppet goes online for two things. When you open its dropdown, at most once an hour, it asks GitHub which version is the newest. GitHub sees your IP address, and nothing else about you is sent.
 - The other is the GIF menu, and only when you open it. What you search for goes straight to KLIPY, which also supplies the pictures, so KLIPY sees it and your IP address, as any website does. No cookies are kept.
 - Images go only to your clipboard, or to a file when you choose Save. On Windows, copied images are marked so that clipboard sync does not send them to your other devices.
-- It stores your shortcuts, whether to open at login, whether GIFs are on, the web addresses of the pictures you starred and, on a Mac, which build last asked for permission. The last GIF you copied is kept as a temporary file so that you can paste it.
+- It stores your shortcuts, whether to open on startup, whether GIFs are on, the web addresses of the pictures you starred and, on a Mac, which build last asked for permission. The last GIF you copied is kept as a temporary file so that you can paste it.
 
 ## Known limits
 
@@ -132,7 +132,7 @@ The pictures come from [KLIPY](https://klipy.com) and need an internet connectio
 
 **Windows:** remove Croppet in Settings → Apps. Its settings go with it.
 
-**Mac:** turn off "Open at login" and quit Croppet, move it from Applications to the Trash, then remove its permission and settings:
+**Mac:** turn off "Open on startup" and quit Croppet, move it from Applications to the Trash, then remove its permission and settings:
 
 ```bash
 tccutil reset ScreenCapture io.github.purdueja.croppet

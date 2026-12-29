@@ -39,7 +39,9 @@ namespace Croppet
         public Action<GifClip> AddGif;
         public readonly GifPicker Gifs;
 
-        private static readonly Dictionary<Tool, string> Icons = new Dictionary<Tool, string>
+        public const string MoveIcon = "M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3", UndoIcon = "M8 4 3 9l5 5M4 9h10a6 5.5 0 0 1 0 11h-3",
+            SaveIcon = "M8 8H5v13h14V8h-3M12 2v13M8 11l4 4 4-4", CopyIcon = "M9 3h7l4 4v10H9zM15 3v5h5M9 7H4v14h11v-4", CloseIcon = "M5 5l14 14M19 5 5 19";
+        public static readonly Dictionary<Tool, string> Icons = new Dictionary<Tool, string>
         {
             { Tool.Pen, "M3 16C8 8 14 3 15 6s-8 10-5 11 8-9 9-6-4 6-2 7 3-1 4-2" },
             { Tool.Line, "M4 20 20 4" },
@@ -99,7 +101,7 @@ namespace Croppet
         {
             var column = new StackPanel { Margin = new Thickness(0, 4, 0, 4) };
             Action<UIElement> add = item => column.Children.Add(item);
-            add(ToolButton("Move selection", "M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3", null));
+            add(ToolButton("Move selection", MoveIcon, null));
             foreach (Tool tool in Enum.GetValues(typeof(Tool))) add(ToolButton(tool.ToString(), Icons[tool], tool));
             if (GifLibrary.Enabled)
                 add(Opener(Picker.Gif, "GIFs, stickers, emojis and memes",
@@ -116,10 +118,10 @@ namespace Croppet
         {
             return Row(new[]
             {
-                Action(Command.Undo.Tip, "M8 4 3 9l5 5M4 9h10a6 5.5 0 0 1 0 11h-3", () => Undo()),
-                Action(Command.Save.Tip, "M8 8H5v13h14V8h-3M12 2v13M8 11l4 4 4-4", () => Save()),
-                Action(Command.Copy.Tip, "M9 3h7l4 4v10H9zM15 3v5h5M9 7H4v14h11v-4", () => Copy()),
-                Action("Cancel (Esc)", "M5 5l14 14M19 5 5 19", () => Close()),
+                Action(Command.Undo.Tip, UndoIcon, () => Undo()),
+                Action(Command.Save.Tip, SaveIcon, () => Save()),
+                Action(Command.Copy.Tip, CopyIcon, () => Copy()),
+                Action("Cancel (Esc)", CloseIcon, () => Close()),
             });
         }
 

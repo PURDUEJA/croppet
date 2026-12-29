@@ -6,6 +6,7 @@ import SwiftUI
 struct SettingsView: View {
     let hotKey: HotKey
     @ObservedObject var updates: Updates
+    var howToUse: () -> Void = {}
     let capture: () -> Void
 
     @State private var shortcuts = Dictionary(uniqueKeysWithValues: Command.allCases.map { ($0, $0.shortcut) })
@@ -50,15 +51,19 @@ struct SettingsView: View {
 
             Divider()
             HStack {
-                Text("Open at login")
+                Text("Open on startup")
                 Spacer()
-                Toggle("Open at login", isOn: $openAtLogin)
+                Toggle("Open on startup", isOn: $openAtLogin)
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
             }
             gifs
+            Button(action: howToUse) {
+                Label("How to use Croppet", systemImage: "questionmark.circle").contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             HStack {
                 Button("Quit Croppet") { NSApp.terminate(nil) }.buttonStyle(.plain)
                 Spacer()

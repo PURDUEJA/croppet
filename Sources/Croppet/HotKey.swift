@@ -83,6 +83,12 @@ struct Shortcut: Codable, Equatable {
         return symbols + [String(label.dropFirst(symbols.count))]
     }
 
+    /// The keys in words, for people who do not know the symbols.
+    var spoken: String {
+        let names = ["⌃": "Control", "⌥": "Option", "⇧": "Shift", "⌘": "Command"]
+        return keys.map { names[$0] ?? $0 }.joined(separator: " + ")
+    }
+
     static func symbols(_ flags: NSEvent.ModifierFlags) -> [String] {
         modifierKeys.filter { flags.contains($0.flag) }.map(\.symbol)
     }

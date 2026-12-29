@@ -457,6 +457,28 @@ struct CanvasTests {
         } }
     }
 
+    /// The instructions name the keys as they are now, and still make sense once they are cleared.
+    @Test func howToUseFollowsTheShortcuts() {
+        func clear() { Command.allCases.forEach { UserDefaults.standard.removeObject(forKey: $0.rawValue) } }
+        func words() -> String { HowToUse.parts.flatMap { [$0.title] + $0.lines.map { ($0.name ?? "") + $0.text } }.joined(separator: "\n") }
+        clear()
+        defer { clear() }
+        #expect(words().contains("Press Shift + Command + 9 in any app, or click the Croppet icon"))
+        #expect(words().contains("Copy button, or press Command + C."))
+        Command.allCases.forEach { $0.shortcut = nil }
+        #expect(words().contains("Click the Croppet icon (square") && words().contains("Click the Copy button. "))
+        #expect(!words().contains("Command + C") && !words().contains("or press"))
+        for symbol in HowToUse.parts.flatMap(\.lines).compactMap(\.symbol) {
+            #expect(NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil, "\(symbol)")
+        }
+
+        let window = HowToUseWindow()
+        window.orderFrontRegardless()
+        #expect(window.isVisible && window.frame.width == 580)
+        window.cancelOperation(nil)
+        #expect(!window.isVisible)
+    }
+
     @Test func dropdownTouchesTheMenuBar() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
         for x in [5.0, 972, 1435] {

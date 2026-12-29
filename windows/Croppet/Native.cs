@@ -136,6 +136,13 @@ namespace Croppet
             SetWindowLong(window, extendedStyle, GetWindowLong(window, extendedStyle) | transparent | noActivate);
         }
 
+        /// <summary>Gives a window a dark title bar to go with a dark page. Older versions of Windows 10 ignore this.</summary>
+        internal static void DarkenTitle(IntPtr window, bool dark)
+        {
+            int on = dark ? 1 : 0;
+            DwmSetWindowAttribute(window, 20, ref on, 4);
+        }
+
         /// <summary>Leaves a window out of Alt+Tab, and turns off opening animations and rounded corners.</summary>
         internal static void MakePlain(IntPtr window)
         {

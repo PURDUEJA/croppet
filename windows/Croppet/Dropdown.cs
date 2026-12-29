@@ -34,7 +34,7 @@ namespace Croppet
         private readonly DispatcherTimer clickWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         public DateTime ClosedAt { get; private set; }
 
-        public Dropdown(HotKey hotKey, Action capture, Action quit, bool dark)
+        public Dropdown(HotKey hotKey, Action capture, Action howToUse, Action quit, bool dark)
         {
             this.hotKey = hotKey;
             Resources = Look.Styles(dark);
@@ -78,7 +78,7 @@ namespace Croppet
             resetAll.VerticalAlignment = VerticalAlignment.Center;
 
             var login = new CheckBox { Style = (Style)Resources["Switch"], IsChecked = OpenAtLogin };
-            AutomationProperties.SetName(login, "Open at login");
+            AutomationProperties.SetName(login, "Open on startup");
             login.Click += (s, e) =>
             {
                 try
@@ -104,6 +104,15 @@ namespace Croppet
             var gifRow = Sides(new TextBlock { Text = "GIFs and stickers", VerticalAlignment = VerticalAlignment.Center }, gifs);
             gifRow.Margin = new Thickness(0, 10, 0, 0);
 
+            var help = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 11, 0, 0) };
+            var question = Look.Icon("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 16.5v.1", 15, 1.3);
+            question.SetResourceReference(Shape.StrokeProperty, "Text");
+            question.VerticalAlignment = VerticalAlignment.Center;
+            help.Children.Add(question);
+            help.Children.Add(new TextBlock { Text = "How to use Croppet", Margin = new Thickness(6, 0, 0, 0) });
+            var helpButton = Button("PlainButton", help, howToUse);
+            AutomationProperties.SetName(helpButton, "How to use Croppet");
+
             var credit = new TextBlock { Text = "Made by PURDUEJA", FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 11, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             credit.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
 
@@ -116,8 +125,8 @@ namespace Croppet
                 captureButton, update,
                 Sides(new TextBlock { Text = "Shortcuts", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 11, 0, 0) }, resetAll),
                 hint, rows, problem, divider,
-                Sides(new TextBlock { Text = "Open at login", VerticalAlignment = VerticalAlignment.Center }, login),
-                gifRow, about,
+                Sides(new TextBlock { Text = "Open on startup", VerticalAlignment = VerticalAlignment.Center }, login),
+                gifRow, about, helpButton,
                 Sides(Button("PlainButton", new TextBlock { Text = "Quit Croppet", Margin = new Thickness(0, 11, 0, 0) }, quit), credit),
             }) content.Children.Add(item);
 
@@ -357,7 +366,7 @@ namespace Croppet
             problem.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        // MARK: Open at login
+        // MARK: Open on startup
 
         private const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
         // Where Task Manager and Settings note the startup apps the user has turned off.

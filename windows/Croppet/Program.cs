@@ -21,7 +21,7 @@ namespace Croppet
 {
     internal static class Program
     {
-        /// <summary>Starts without opening the dropdown. Used at login.</summary>
+        /// <summary>Starts without opening the dropdown. Used on startup.</summary>
         public const string Quietly = "--quiet";
         private const string Id = @"Local\io.github.purdueja.croppet";
 
@@ -85,6 +85,7 @@ namespace Croppet
         private Forms.NotifyIcon icon;
         private HotKey hotKey;
         private Dropdown dropdown;
+        private HowToUse howToUse;
         private bool isCapturing, wasOpen;
         private IntPtr previousWindow;
 
@@ -196,10 +197,20 @@ namespace Croppet
         private void OpenDropdown(Drawing.Point click)
         {
             if (overlays.Count > 0) return;
-            dropdown = new Dropdown(hotKey, () => Capture(Command.Capture), Shutdown, Look.AppsAreDark);
+            dropdown = new Dropdown(hotKey, () => Capture(Command.Capture), OpenHowToUse, Shutdown, Look.AppsAreDark);
             dropdown.ShowUpdate(Updates.NewVersion);
             dropdown.Open(new Point(click.X, click.Y), FreeArea(Forms.Screen.FromPoint(click)));
             CheckForUpdate(dropdown);
+        }
+
+        /// <summary>Made afresh each time, because it names the current shortcuts.</summary>
+        private void OpenHowToUse()
+        {
+            CloseDropdown();
+            if (howToUse != null) howToUse.Close();
+            howToUse = new HowToUse(Look.AppsAreDark);
+            howToUse.Show();
+            howToUse.Activate();
         }
 
         private static async void CheckForUpdate(Dropdown shown)

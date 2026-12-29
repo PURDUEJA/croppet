@@ -628,6 +628,22 @@ namespace Croppet
             }
         }
 
+        /// <summary>The instructions name the keys as they are now, and still make sense once they are cleared.</summary>
+        public void HowToUseFollowsTheShortcuts()
+        {
+            Func<string> words = () => string.Join("\n", HowToUse.Parts().SelectMany(p => p.Lines).Select(l => l.Name + l.Text));
+            Check(words().Contains("Press Ctrl+Shift+9 in any app, or click the Croppet icon"));
+            Check(words().Contains("Copy button, or press Ctrl+C."));
+            foreach (var command in Command.All) command.Shortcut = null;
+            Check(words().Contains("Click the Croppet icon (square") && words().Contains("Click the Copy button. "));
+            Check(!words().Contains("Ctrl+C") && !words().Contains("or press"));
+
+            var page = HowToUse.Page(Look.Styles(true));
+            page.Measure(new Size(580, double.PositiveInfinity));
+            Check(page.DesiredSize.Height > 1200 && page.DesiredSize.Height < 3500, page.DesiredSize.ToString());
+            new HowToUse(false).Close();
+        }
+
         public void CopiedNoteIsSmallAndInTheCorner()
         {
             var pill = (FrameworkElement)new CopiedNote().Content;

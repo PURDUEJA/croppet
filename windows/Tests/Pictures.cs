@@ -77,7 +77,7 @@ namespace Croppet
 
             using (var hotKey = new HotKey(command => { }))
             {
-                var dropdown = new Dropdown(hotKey, () => { }, () => { }, true);
+                var dropdown = new Dropdown(hotKey, () => { }, () => { }, () => { }, true);
                 var root = (Grid)dropdown.Content;
                 dropdown.Content = null;
                 var panel = (Border)root.Children[1];
@@ -94,6 +94,13 @@ namespace Croppet
                 Tests.Lay(host, 280, height);
                 Save(host, 280, height, Path.Combine(folder, "dropdown-windows.png"));
             }
+
+            var styles = Look.Styles(true);
+            var help = new Border { Child = HowToUse.Page(styles), Background = (Brush)styles["Window"] };
+            help.Measure(new Size(580, double.PositiveInfinity));
+            double tall = help.DesiredSize.Height;
+            Tests.Lay(help, 580, tall);
+            Save(help, 580, tall, Path.Combine(folder, "how-to-use-windows.png"));
         }
 
         private static void Save(Visual visual, double width, double height, string file)
