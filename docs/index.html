@@ -294,7 +294,7 @@ powershell -ExecutionPolicy Bypass -File windows\install.ps1</code></pre>
     <div><dt>Can I use ⇧⌘4 for it on a Mac?</dt><dd>Yes. Turn off the macOS shortcut in System Settings under Keyboard, Keyboard Shortcuts, Screenshots. Then click Capture area in the Croppet menu and press ⇧⌘4.</dd></div>
     <div><dt>Why does my computer warn me about it?</dt><dd>Croppet is not registered with Apple or Microsoft, so neither has checked it for malware. GitHub builds each download from the public code and signs a record of it, which you can <a href="https://github.com/PURDUEJA/croppet#check-the-download">check yourself</a>. Building it yourself avoids the warning.</dd></div>
     <div><dt>Windows 11 gives me no way to run it. Why?</dt><dd>Smart App Control may be on. It can block apps that are not registered with Microsoft, and has no setting to allow just one app.</dd></div>
-    <div><dt>Captures stopped after an update on my Mac. What now?</dt><dd>macOS may no longer recognize the new build. Run <code>tccutil reset ScreenCapture io.github.purdueja.croppet</code>, then capture again and allow it.</dd></div>
+    <div><dt>Captures stopped after an update on my Mac. What now?</dt><dd>macOS treats each new version as a new app, so Croppet asks for Screen Recording again the first time you capture. Allow it, then quit and reopen Croppet. If captures stay blocked, or you are on version 1.0.0, run <code>tccutil reset ScreenCapture io.github.purdueja.croppet</code>, then capture again and allow it.</dd></div>
   </dl>
 </section>
 </main>

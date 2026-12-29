@@ -81,6 +81,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else {
                     show(try await Self.pictures(of: NSScreen.screens), copyingAtOnce: command == .copyArea)
                 }
+            } catch let error as SCStreamError where error.code == .userDeclined {
+                askForPermission()
             } catch {
                 NSApp.activate()
                 NSAlert(error: error).runModal()
@@ -169,9 +171,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func askForPermission() {
-        // macOS shows its own prompt the first time only; after that we have to point the way.
-        if !UserDefaults.standard.bool(forKey: "askedForScreenRecording") {
-            UserDefaults.standard.set(true, forKey: "askedForScreenRecording")
+        // macOS shows its own prompt once for each build; after that we have to point the way.
+        if Permission.needsFreshStart(for: Permission.build) {
+            Permission.forget()
             CGRequestScreenCaptureAccess()
             return
         }

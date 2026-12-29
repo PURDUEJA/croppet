@@ -155,6 +155,16 @@ struct CanvasTests {
         #expect(closed == 3)
     }
 
+    @Test func eachBuildStartsAfreshWithPermissionOnce() throws {
+        let name = "io.github.purdueja.croppet.tests", settings = try #require(UserDefaults(suiteName: name))
+        settings.removePersistentDomain(forName: name)
+        defer { settings.removePersistentDomain(forName: name) }
+        settings.set(true, forKey: "askedForScreenRecording")  // Coming from 1.0.
+        #expect(Permission.needsFreshStart(for: "a", in: settings) && !Permission.needsFreshStart(for: "a", in: settings))
+        #expect(Permission.needsFreshStart(for: "b", in: settings) && !Permission.needsFreshStart(for: "b", in: settings))
+        #expect(Permission.build.count == 40)
+    }
+
     @Test func onlyNewerVersionsAreOffered() {
         func newer(_ tag: String) -> String? { Updates.newer("https://github.com/PURDUEJA/croppet/releases/tag/\(tag)", than: "1.9.0") }
         #expect(newer("v1.10.0") == "1.10.0" && newer("v2.0.0") == "2.0.0")

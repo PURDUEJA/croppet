@@ -119,13 +119,13 @@ The pictures come from [KLIPY](https://klipy.com) and need an internet connectio
 - Croppet goes online for two things. When you open its dropdown, at most once an hour, it asks GitHub which version is the newest. GitHub sees your IP address, and nothing else about you is sent.
 - The other is the GIF menu, and only when you open it. What you search for goes straight to KLIPY, which also supplies the pictures, so KLIPY sees it and your IP address, as any website does. No cookies are kept.
 - Images go only to your clipboard, or to a file when you choose Save. On Windows, copied images are marked so that clipboard sync does not send them to your other devices.
-- It stores your shortcuts, whether to open at login, whether GIFs are on, the web addresses of the pictures you starred and, on a Mac, whether it has already asked for permission. The last GIF you copied is kept as a temporary file so that you can paste it.
+- It stores your shortcuts, whether to open at login, whether GIFs are on, the web addresses of the pictures you starred and, on a Mac, which build last asked for permission. The last GIF you copied is kept as a temporary file so that you can paste it.
 
 ## Known limits
 
 - A selection stays within one screen.
 - **Windows 11:** Smart App Control, if it is on, can block apps that are not registered with Microsoft, with no way to allow just one.
-- **Mac:** after you update or rebuild Croppet, macOS may stop recognising it and block captures even though the permission looks switched on. Run `tccutil reset ScreenCapture io.github.purdueja.croppet`, then capture again and allow it.
+- **Mac:** macOS treats each new version of Croppet as a new app, so you allow Screen Recording again after an update. Croppet clears the old permission and asks the first time you capture. If captures stay blocked although the permission looks switched on, run `tccutil reset ScreenCapture io.github.purdueja.croppet`, then capture again and allow it.
 
 ## Uninstall
 
