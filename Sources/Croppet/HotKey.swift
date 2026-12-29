@@ -3,12 +3,14 @@ import Carbon.HIToolbox
 
 /// Everything the user can put on a shortcut. Raw values are the settings keys.
 enum Command: String, CaseIterable {
-    case capture = "shortcut"
+    case capture = "shortcut", copyArea = "shortcut.copyArea", copyScreen = "shortcut.copyScreen"
     case copy = "shortcut.copy", save = "shortcut.save", undo = "shortcut.undo", selectAll = "shortcut.selectAll"
 
     var name: String {
         switch self {
         case .capture: "Capture area"
+        case .copyArea: "Copy area instantly"
+        case .copyScreen: "Copy screen instantly"
         case .copy: "Copy"
         case .save: "Save"
         case .undo: "Undo"
@@ -16,8 +18,13 @@ enum Command: String, CaseIterable {
         }
     }
 
-    var standard: Shortcut {
+    /// These work in every app. The rest work only while an area is being selected or marked up.
+    static let everywhere: [Command] = [.capture, .copyArea, .copyScreen]
+
+    /// Nil for the ones that have no keys until the user picks some.
+    var standard: Shortcut? {
         switch self {
+        case .copyArea, .copyScreen: nil
         case .capture: Shortcut(keyCode: UInt32(kVK_ANSI_9), modifiers: UInt32(cmdKey | shiftKey), label: "⇧⌘9")
         case .copy: Shortcut(keyCode: UInt32(kVK_ANSI_C), modifiers: UInt32(cmdKey), label: "⌘C")
         case .save: Shortcut(keyCode: UInt32(kVK_ANSI_S), modifiers: UInt32(cmdKey), label: "⌘S")
@@ -26,17 +33,21 @@ enum Command: String, CaseIterable {
         }
     }
 
-    var shortcut: Shortcut {
+    var keysLabel: String { shortcut?.label ?? "not set" }
+
+    var shortcut: Shortcut? {
         get {
             UserDefaults.standard.data(forKey: rawValue)
                 .flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? standard
         }
-        nonmutating set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: rawValue) }
+        nonmutating set {
+            UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: rawValue)
+        }
     }
 
     /// The command already using these keys. Labels are compared because key codes move between keyboard layouts.
     static func using(_ shortcut: Shortcut) -> Command? {
-        allCases.first { $0.shortcut.label == shortcut.label }
+        allCases.first { $0.shortcut?.label == shortcut.label }
     }
 }
 
@@ -106,29 +117,52 @@ struct Shortcut: Codable, Equatable {
     ]
 }
 
-/// A system-wide hotkey. Carbon's API is old but needs no Accessibility permission.
+/// The system-wide hotkeys. Carbon's API is old but needs no Accessibility permission.
 final class HotKey {
-    private var ref: EventHotKeyRef?
-    private let action: () -> Void
-    var isRegistered: Bool { ref != nil }
+    private var refs: [EventHotKeyRef] = []
+    private let action: (Command) -> Void
+    /// A command that another app keeps from working by using its keys.
+    private(set) var blocked: Command?
 
-    init(action: @escaping () -> Void) {
+    init(action: @escaping (Command) -> Void) {
         self.action = action
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, me in
-            Unmanaged<HotKey>.fromOpaque(me!).takeUnretainedValue().action()
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, me in
+            var id = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                              MemoryLayout<EventHotKeyID>.size, nil, &id)
+            guard Command.everywhere.indices.contains(Int(id.id)) else { return OSStatus(eventNotHandledErr) }
+            Unmanaged<HotKey>.fromOpaque(me!).takeUnretainedValue().action(Command.everywhere[Int(id.id)])
             return noErr
         }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), nil)
     }
 
-    func register(_ shortcut: Shortcut) -> Bool {
+    /// Turns on every system-wide command that has keys.
+    func register() {
         unregister()
-        return RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, EventHotKeyID(signature: 0x4352_5054, id: 1),
-                                   GetApplicationEventTarget(), 0, &ref) == noErr
+        for (index, command) in Command.everywhere.enumerated() {
+            guard let shortcut = command.shortcut else { continue }
+            if let ref = Self.claim(shortcut, UInt32(index)) { refs.append(ref) } else { blocked = blocked ?? command }
+        }
     }
 
     func unregister() {
-        if let ref { UnregisterEventHotKey(ref) }
-        ref = nil
+        refs.forEach { UnregisterEventHotKey($0) }
+        refs = []
+        blocked = nil
+    }
+
+    /// Whether no other app is using these keys. Ask while Croppet's own are off.
+    static func isFree(_ shortcut: Shortcut) -> Bool {
+        guard let ref = claim(shortcut, UInt32(Command.everywhere.count)) else { return false }
+        UnregisterEventHotKey(ref)
+        return true
+    }
+
+    private static func claim(_ shortcut: Shortcut, _ id: UInt32) -> EventHotKeyRef? {
+        var ref: EventHotKeyRef?
+        let result = RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, EventHotKeyID(signature: 0x4352_5054, id: id),
+                                         GetApplicationEventTarget(), 0, &ref)
+        return result == noErr ? ref : nil
     }
 }

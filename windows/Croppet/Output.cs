@@ -38,25 +38,56 @@ namespace Croppet
         /// <summary>Where text wraps.</summary>
         public double Edge;
         public List<Annotation> Annotations;
+        /// <summary>Everything outside this is see-through. Null keeps the whole area.</summary>
+        public Geometry Outline;
 
-        /// <summary>Draws the area with every mark on it. A shrink below 1 makes the result smaller than the screen.</summary>
-        public BitmapSource Bitmap(int time = 0, double shrink = 1)
+        private Transform ToPixels { get { return new MatrixTransform(Scale, 0, 0, Scale, -Area.X, -Area.Y); } }
+
+        /// <summary>Draws the area with every mark on it. A shrink below 1 makes the result smaller than the screen.
+        /// Only a picture that is cut leaves out what is outside the outline.</summary>
+        public BitmapSource Bitmap(int time = 0, double shrink = 1, bool cut = true)
         {
             var crop = new CroppedBitmap(Image, Area);
-            if (Annotations.Count == 0 && shrink == 1) return crop;
+            cut = cut && Outline != null;
+            if (Annotations.Count == 0 && shrink == 1 && !cut) return crop;
             int width = Math.Max(1, (int)(Area.Width * shrink)), height = Math.Max(1, (int)(Area.Height * shrink));
             var visual = new DrawingVisual();
             RenderOptions.SetBitmapScalingMode(visual, shrink < 1 ? BitmapScalingMode.HighQuality : BitmapScalingMode.NearestNeighbor);
             using (var dc = visual.RenderOpen())
             {
                 if (shrink < 1) dc.PushTransform(new ScaleTransform((double)width / Area.Width, (double)height / Area.Height));
+                if (cut)
+                {
+                    var outline = Outline.Clone();
+                    outline.Transform = ToPixels;
+                    dc.PushClip(outline);
+                }
                 dc.DrawImage(crop, new Rect(0, 0, Area.Width, Area.Height));
-                dc.PushTransform(new MatrixTransform(Scale, 0, 0, Scale, -Area.X, -Area.Y));
+                dc.PushTransform(ToPixels);
                 foreach (var mark in Annotations) mark.Draw(dc, Edge, time);
             }
             var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             target.Render(visual);
             return target;
+        }
+
+        /// <summary>Which pixels are inside the outline. A GIF's are either there or not, so they are cut out separately, without soft edges.</summary>
+        private bool[] Inside(int width, int height)
+        {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.PushTransform(new ScaleTransform((double)width / Area.Width, (double)height / Area.Height));
+                dc.PushTransform(ToPixels);
+                dc.DrawGeometry(Brushes.White, null, Outline);
+            }
+            var target = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            target.Render(visual);
+            var pixels = new byte[width * 4 * height];
+            target.CopyPixels(pixels, width * 4, 0);
+            var inside = new bool[width * height];
+            for (int i = 0; i < inside.Length; i++) inside[i] = pixels[i * 4 + 3] >= 128;
+            return inside;
         }
 
         /// <summary>When each frame of the finished GIF starts, and when the last one ends. Runs for as long as the longest GIF.</summary>
@@ -82,12 +113,17 @@ namespace Croppet
             int count = times.Count - 1;
             double shrink = Math.Min(1, Math.Sqrt(maxPixels / ((double)Area.Width * Area.Height * count)));
             GifWriter file = null;
+            bool[] inside = null;
             for (int i = 0; i < count; i++)
             {
                 if (cancel.IsCancellationRequested) return null;
-                var frame = Bitmap(times[i], shrink);
-                if (file == null) file = new GifWriter(frame.PixelWidth, frame.PixelHeight);
-                file.Add(frame, times[i + 1] - times[i]);
+                var frame = Bitmap(times[i], shrink, false);
+                if (file == null)
+                {
+                    file = new GifWriter(frame.PixelWidth, frame.PixelHeight);
+                    if (Outline != null) inside = Inside(frame.PixelWidth, frame.PixelHeight);
+                }
+                file.Add(frame, times[i + 1] - times[i], inside);
             }
             return file.Finish();
         }
@@ -135,13 +171,16 @@ namespace Croppet
             Write(3, 1, 0, 0, 0);
         }
 
-        /// <summary>The time is in hundredths of a second.</summary>
-        public void Add(BitmapSource frame, int time)
+        /// <summary>The time is in hundredths of a second. Pixels that are not inside are see-through; null keeps them all.</summary>
+        public void Add(BitmapSource frame, int time, bool[] inside = null)
         {
+            const byte seeThrough = 255;
             var opaque = new FormatConvertedBitmap(frame, PixelFormats.Bgr32, null, 0);
-            var palette = new BitmapPalette(opaque, 256);
+            var palette = new BitmapPalette(opaque, inside == null ? 256 : seeThrough);
             var pixels = new byte[width * height];
             new FormatConvertedBitmap(opaque, PixelFormats.Indexed8, palette, 0).CopyPixels(pixels, width, 0);
+            if (inside != null)
+                for (int i = 0; i < pixels.Length; i++) if (!inside[i]) pixels[i] = seeThrough;
             var colors = new byte[768];
             for (int i = 0; i < palette.Colors.Count && i < 256; i++)
             {
@@ -149,9 +188,9 @@ namespace Croppet
                 colors[i * 3 + 1] = palette.Colors[i].G;
                 colors[i * 3 + 2] = palette.Colors[i].B;
             }
-            Write(0x21, 0xF9, 4, 4);
+            Write(0x21, 0xF9, 4, (byte)(inside == null ? 4 : 5));
             Number(time);
-            Write(0, 0, 0x2C, 0, 0, 0, 0);
+            Write(seeThrough, 0, 0x2C, 0, 0, 0, 0);
             Number(width);
             Number(height);
             Write(0x87);

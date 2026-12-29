@@ -12,26 +12,36 @@ namespace Croppet
     {
         public static readonly Command
             Capture = new Command("shortcut", "Capture area", ModifierKeys.Control | ModifierKeys.Shift, Key.D9),
+            CopyArea = new Command("shortcut.copyArea", "Copy area instantly"),
+            CopyScreen = new Command("shortcut.copyScreen", "Copy screen instantly"),
             Copy = new Command("shortcut.copy", "Copy", ModifierKeys.Control, Key.C),
             Save = new Command("shortcut.save", "Save", ModifierKeys.Control, Key.S),
             Undo = new Command("shortcut.undo", "Undo", ModifierKeys.Control, Key.Z),
             SelectAll = new Command("shortcut.selectAll", "Select whole screen", ModifierKeys.Control, Key.A);
-        public static readonly Command[] All = { Capture, Copy, Save, Undo, SelectAll };
+        public static readonly Command[] All = { Capture, CopyArea, CopyScreen, Copy, Save, Undo, SelectAll };
+        /// <summary>These work in every app. The rest work only while an area is being selected or marked up.</summary>
+        public static readonly Command[] Everywhere = { Capture, CopyArea, CopyScreen };
 
         /// <summary>Where the settings are kept, for this user only. The tests use a different place.</summary>
         public static string Settings = @"Software\Croppet";
 
         public readonly string Name;
+        /// <summary>Null for the ones that have no keys until the user picks some.</summary>
         public readonly Shortcut Standard;
         private readonly string setting;
 
-        private Command(string setting, string name, ModifierKeys modifiers, Key key)
+        private Command(string setting, string name)
         {
             this.setting = setting;
             Name = name;
+        }
+
+        private Command(string setting, string name, ModifierKeys modifiers, Key key) : this(setting, name)
+        {
             Standard = new Shortcut(modifiers, key);
         }
 
+        /// <summary>Null when it has no keys.</summary>
         public Shortcut Shortcut
         {
             get
@@ -45,7 +55,19 @@ namespace Croppet
             set
             {
                 using (var settings = Registry.CurrentUser.CreateSubKey(Settings))
-                    settings.SetValue(setting, value.Number, RegistryValueKind.DWord);
+                {
+                    if (value == null) settings.DeleteValue(setting, false);
+                    else settings.SetValue(setting, value.Number, RegistryValueKind.DWord);
+                }
+            }
+        }
+
+        public bool IsStandard
+        {
+            get
+            {
+                var now = Shortcut;
+                return now == null || Standard == null ? now == Standard : now.Number == Standard.Number;
             }
         }
 
@@ -62,7 +84,11 @@ namespace Croppet
         /// <summary>The command already using these keys.</summary>
         public static Command Using(Shortcut shortcut)
         {
-            return All.FirstOrDefault(c => c.Shortcut.Number == shortcut.Number);
+            return All.FirstOrDefault(c =>
+            {
+                var keys = c.Shortcut;
+                return keys != null && keys.Number == shortcut.Number;
+            });
         }
     }
 
@@ -163,37 +189,55 @@ namespace Croppet
         }
     }
 
-    /// <summary>A system-wide hotkey. Needs no special rights, and sees only its own keys.</summary>
+    /// <summary>The system-wide hotkeys. They need no special rights, and see only their own keys.</summary>
     internal sealed class HotKey : IDisposable
     {
         private readonly HwndSource window = new HwndSource(new HwndSourceParameters("Croppet") { WindowStyle = 0 });
-        public bool IsRegistered { get; private set; }
+        /// <summary>A command that another app keeps from working by using its keys. Null when all is well.</summary>
+        public Command Blocked { get; private set; }
 
-        public HotKey(Action action)
+        public HotKey(Action<Command> action)
         {
             window.AddHook(delegate(IntPtr w, int message, IntPtr id, IntPtr keys, ref bool handled)
             {
-                if (message == Native.WM_HOTKEY)
+                if (message == Native.WM_HOTKEY && id.ToInt64() >= 0 && id.ToInt64() < Command.Everywhere.Length)
                 {
                     handled = true;
-                    action();
+                    action(Command.Everywhere[id.ToInt32()]);
                 }
                 return IntPtr.Zero;
             });
         }
 
-        public bool Register(Shortcut shortcut)
+        /// <summary>Turns on every system-wide command that has keys.</summary>
+        public void Register()
         {
             Unregister();
-            const uint noRepeat = 0x4000;
-            // WPF numbers the modifiers the same way Windows does.
-            return IsRegistered = Native.RegisterHotKey(window.Handle, 1, (uint)shortcut.Modifiers | noRepeat, shortcut.VirtualKey);
+            for (int i = 0; i < Command.Everywhere.Length; i++)
+            {
+                var shortcut = Command.Everywhere[i].Shortcut;
+                if (shortcut != null && !Claim(shortcut, i) && Blocked == null) Blocked = Command.Everywhere[i];
+            }
         }
 
         public void Unregister()
         {
-            if (IsRegistered) Native.UnregisterHotKey(window.Handle, 1);
-            IsRegistered = false;
+            for (int i = 0; i < Command.Everywhere.Length; i++) Native.UnregisterHotKey(window.Handle, i);
+            Blocked = null;
+        }
+
+        /// <summary>Whether no other app is using these keys. Ask while Croppet's own are off.</summary>
+        public bool IsFree(Shortcut shortcut)
+        {
+            int id = Command.Everywhere.Length;
+            return Claim(shortcut, id) && Native.UnregisterHotKey(window.Handle, id);
+        }
+
+        private bool Claim(Shortcut shortcut, int id)
+        {
+            const uint noRepeat = 0x4000;
+            // WPF numbers the modifiers the same way Windows does.
+            return Native.RegisterHotKey(window.Handle, id, (uint)shortcut.Modifiers | noRepeat, shortcut.VirtualKey);
         }
 
         public void Dispose()

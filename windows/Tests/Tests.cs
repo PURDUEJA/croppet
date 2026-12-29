@@ -98,6 +98,20 @@ namespace Croppet
 
         private void Drag(double x0, double y0, double x1, double y1) { Drag(canvas, x0, y0, x1, y1); }
 
+        private void Lasso(params double[] points)
+        {
+            canvas.RightPress(new Point(points[0], points[1]));
+            for (int i = 2; i < points.Length; i += 2) canvas.RightDragTo(new Point(points[i], points[i + 1]));
+            canvas.Release();
+        }
+
+        private static int AlphaAt(BitmapSource image, int x, int y)
+        {
+            var pixel = new byte[4];
+            new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0).CopyPixels(new Int32Rect(x, y, 1, 1), pixel, 4, 0);
+            return pixel[3];
+        }
+
         private static Color At(BitmapSource image, int x, int y)
         {
             var pixel = new byte[4];
@@ -135,6 +149,105 @@ namespace Croppet
             Equal(canvas.Selection, new Rect(120, 60, 120, 140));
             Drag(150, 120, 0, 0);
             Equal(canvas.Selection.Value.TopLeft, new Point(0, 0));
+        }
+
+        public void ShiftMakesASquareThatStaysOnScreen()
+        {
+            Action<double, double, double, double> drag = (x0, y0, x1, y1) =>
+            {
+                canvas.Press(new Point(x0, y0));
+                canvas.DragTo(new Point(x1, y1), true);
+                canvas.Release();
+            };
+            drag(100, 50, 160, 150);
+            Equal(canvas.Selection, new Rect(100, 50, 100, 100));
+            // By a corner, the opposite one stays put.
+            drag(200, 150, 180, 100);
+            Equal(canvas.Selection, new Rect(100, 50, 80, 80));
+            canvas.Select(null);
+            drag(300, 200, 0, 190);
+            Equal(canvas.Selection, new Rect(100, 0, 200, 200));
+        }
+
+        public void LassoKeepsOnlyWhatIsInsideIt()
+        {
+            // A triangle with its right angle at the bottom left.
+            Lasso(100, 100, 100, 200, 200, 200);
+            Equal(canvas.Selection, new Rect(100, 100, 100, 100));
+            Action check = () =>
+            {
+                var picture = canvas.Render();
+                Equal(picture.PixelWidth, 200);
+                Equal(picture.PixelHeight, 200);
+                var data = MarkupCanvas.ClipboardData(picture);
+                foreach (var image in new[] { picture, BitmapFrame.Create((MemoryStream)data.GetData("PNG")) })
+                {
+                    Equal(AlphaAt(image, 40, 160), 255);
+                    Equal(AlphaAt(image, 160, 40), 0);
+                }
+                // Apps that can't show see-through parts get white there, not black.
+                Equal(At((BitmapSource)data.GetData(DataFormats.Bitmap), 160, 40), Colors.White);
+            };
+            check();
+            // The shape moves along with the selection, and marks outside it are cut off too.
+            Drag(120, 180, 140, 200);
+            Equal(canvas.Selection, new Rect(120, 120, 100, 100));
+            state.Tool = Tool.Box;
+            state.Width = 8;
+            Drag(130, 130, 210, 210);
+            check();
+            Check(IsRed(canvas.Render(), 20, 100));
+            Equal(AlphaAt(canvas.Render(), 100, 20), 0);
+            // Marks protect the selection from the right button too.
+            Lasso(10, 10, 60, 10, 60, 60);
+            Equal(canvas.Selection, new Rect(120, 120, 100, 100));
+        }
+
+        public void LassoStretchesAndGivesWayToABox()
+        {
+            Lasso(100, 100, 100, 200, 200, 200);
+            Drag(200, 200, 300, 200);
+            Equal(canvas.Selection, new Rect(100, 100, 200, 100));
+            Equal(AlphaAt(canvas.Render(), 180, 120), 255);
+            Equal(AlphaAt(canvas.Render(), 220, 80), 0);
+            Drag(20, 20, 60, 60);
+            Equal(canvas.Selection, new Rect(20, 20, 40, 40));
+            Equal(AlphaAt(canvas.Render(), 79, 0), 255);
+            // Lines that cross leave no holes, a click selects nothing, and nor does a flick too thin to use.
+            Lasso(100, 100, 200, 100, 200, 200, 100, 200, 100, 100, 200, 100, 200, 200, 100, 200);
+            Equal(AlphaAt(canvas.Render(), 100, 100), 255);
+            Lasso(10, 10, 11, 11);
+            Equal(canvas.Selection, new Rect(100, 100, 100, 100));
+            Lasso(10, 10, 40, 10);
+            Equal(canvas.Selection, null);
+        }
+
+        public void LassoedGifsAreSeeThroughOutsideTheLine()
+        {
+            Lasso(100, 100, 100, 200, 200, 200);
+            canvas.Add(GifClip.Open(GifFile(20, 20, 10, 10)));
+            Output saved = null;
+            canvas.OnSave = output => saved = output;
+            canvas.SaveImage();
+            Wait(() => saved != null);
+            Equal(saved.Type, "gif");
+            var clip = GifClip.Open(saved.Data);
+            Equal(clip.Frames.Length, 2);
+            foreach (var frame in clip.Frames)
+            {
+                Equal(AlphaAt(frame, 40, 160), 255);
+                Equal(AlphaAt(frame, 160, 40), 0);
+                Check(At(frame, 40, 160).R > 230);
+            }
+        }
+
+        public void OnlyNewerVersionsAreOffered()
+        {
+            Func<string, string> newer = tag => Updates.Newer("https://github.com/PURDUEJA/croppet/releases/tag/" + tag, new Version("1.9.0.0"));
+            Equal(newer("v1.10.0"), "1.10.0");
+            Equal(newer("v2.0.0"), "2.0.0");
+            foreach (var tag in new[] { "v1.9.0", "v1.8.9", "v0.10.0", "v2", "v2.0.0-beta", "v2.0.0/x", "" }) Equal(newer(tag), null);
+            Equal(Updates.Newer("https://example.com/PURDUEJA/croppet/releases/tag/v2.0.0", new Version("1.9.0.0")), null);
         }
 
         public void CropIsFullResolutionAndRightWayUp()
@@ -295,7 +408,7 @@ namespace Croppet
 
         public void ShortcutsCanBeChangedAndClashesAreRefused()
         {
-            using (var hotKey = new HotKey(() => { }))
+            using (var hotKey = new HotKey(command => { }))
             {
                 Check(Dropdown.Assign(ModifierKeys.None, Key.K, Command.Undo, hotKey) != null);
                 Check(Dropdown.Assign(ModifierKeys.Shift, Key.K, Command.Undo, hotKey) != null);
@@ -304,6 +417,15 @@ namespace Croppet
                 Equal(Dropdown.Assign(ModifierKeys.None, Key.F6, Command.Undo, hotKey), null);
                 Equal(Dropdown.Assign(ModifierKeys.Alt | ModifierKeys.Shift, Key.K, Command.SelectAll, hotKey), null);
                 Equal(Command.SelectAll.Shortcut.Label, "Alt+Shift+K");
+
+                // The instant captures start without keys, take some, and can go back to none. The others always have some.
+                Check(Command.CopyArea.Shortcut == null && Command.CopyScreen.Shortcut == null && Command.CopyArea.IsStandard);
+                Check(Dropdown.Assign(ModifierKeys.None, Key.F6, Command.CopyArea, hotKey).Contains("Undo"));
+                Equal(Dropdown.Assign(ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift, Key.F23, Command.CopyArea, hotKey), null);
+                Equal(Command.CopyArea.Shortcut.Label, "Ctrl+Alt+Shift+F23");
+                Equal(Dropdown.Assign(ModifierKeys.None, Key.Delete, Command.CopyArea, hotKey), null);
+                Check(Command.CopyArea.Shortcut == null && Command.CopyArea.IsStandard);
+                Check(Dropdown.Assign(ModifierKeys.None, Key.Delete, Command.Undo, hotKey) != null);
             }
             // The new keys work on the overlay, the old ones stop, and the right-click menu shows them.
             canvas.Perform(ModifierKeys.Alt | ModifierKeys.Shift, Key.K);

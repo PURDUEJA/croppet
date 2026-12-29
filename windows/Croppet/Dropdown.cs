@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
@@ -23,7 +24,8 @@ namespace Croppet
         private readonly StackPanel rows = new StackPanel();
         private readonly TextBlock hint = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 5) };
         private readonly TextBlock problem = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-        private readonly Button resetAll;
+        private readonly Button resetAll, update;
+        private readonly TextBlock updateText = new TextBlock { Margin = new Thickness(8, 0, 0, 1) };
         private Command recording;
         private string[] held = new string[0];
         private Func<Size, Point> position;
@@ -59,6 +61,18 @@ namespace Croppet
             var captureButton = Button("MainButton", main, capture);
             AutomationProperties.SetName(captureButton, "Capture Area");
 
+            var arrow = Look.Icon("M12 4v11M7 10l5 5 5-5M5 20h14", 14, 1.4);
+            arrow.SetResourceReference(Shape.StrokeProperty, "Text");
+            var news = new StackPanel { Orientation = Orientation.Horizontal };
+            news.Children.Add(arrow);
+            news.Children.Add(updateText);
+            update = Button("MainButton", news, () => Process.Start(Updates.Page));
+            update.SetResourceReference(BackgroundProperty, "Key");
+            update.SetResourceReference(ForegroundProperty, "Text");
+            update.Margin = new Thickness(0, 8, 0, 0);
+            AutomationProperties.SetHelpText(update, "Opens the download page");
+            ShowUpdate(null);
+
             var link = new TextBlock { Text = "Reset all", FontSize = 11, Foreground = Look.Accent };
             resetAll = Button("PlainButton", link, Reset);
             resetAll.VerticalAlignment = VerticalAlignment.Center;
@@ -83,12 +97,15 @@ namespace Croppet
             gifs.Click += (s, e) => GifLibrary.Enabled = gifs.IsChecked == true;
             var about = new TextBlock
             {
-                Text = "From KLIPY, over the internet. Turn this off to stay offline.", FontSize = 11, TextWrapping = TextWrapping.Wrap,
+                Text = "From KLIPY, over the internet.", FontSize = 11, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0),
             };
             about.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
             var gifRow = Sides(new TextBlock { Text = "GIFs and stickers", VerticalAlignment = VerticalAlignment.Center }, gifs);
             gifRow.Margin = new Thickness(0, 10, 0, 0);
+
+            var credit = new TextBlock { Text = "Made by PURDUEJA", FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 11, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            credit.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
 
             var divider = new Rectangle { Height = 1, Margin = new Thickness(0, 11, 0, 12) };
             divider.SetResourceReference(Shape.FillProperty, "Edge");
@@ -96,12 +113,12 @@ namespace Croppet
             var content = new StackPanel { Margin = new Thickness(13) };
             foreach (var item in new UIElement[]
             {
-                captureButton,
+                captureButton, update,
                 Sides(new TextBlock { Text = "Shortcuts", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 11, 0, 0) }, resetAll),
                 hint, rows, problem, divider,
                 Sides(new TextBlock { Text = "Open at login", VerticalAlignment = VerticalAlignment.Center }, login),
                 gifRow, about,
-                Button("PlainButton", new TextBlock { Text = "Quit Croppet", Margin = new Thickness(0, 11, 0, 0) }, quit),
+                Sides(Button("PlainButton", new TextBlock { Text = "Quit Croppet", Margin = new Thickness(0, 11, 0, 0) }, quit), credit),
             }) content.Children.Add(item);
 
             var panel = new Border { Width = 280, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Child = content };
@@ -119,8 +136,7 @@ namespace Croppet
             Content = root;
 
             UpdateRows();
-            if (!hotKey.IsRegistered) ShowProblem(Taken(Command.Capture.Shortcut));
-            else ShowProblem(null);
+            ShowBlocked();
 
             SourceInitialized += (s, e) => Native.MakePlain(new WindowInteropHelper(this).Handle);
             SizeChanged += (s, e) => MoveIntoPlace();  // Grows away from the taskbar when a message appears.
@@ -133,6 +149,14 @@ namespace Croppet
                 ClosedAt = DateTime.UtcNow;
                 StopRecording();
             };
+        }
+
+        /// <summary>Offers a newer version, or hides the button when there is none.</summary>
+        public void ShowUpdate(string version)
+        {
+            updateText.Text = "Update ready: " + version;
+            AutomationProperties.SetName(update, updateText.Text);
+            update.Visibility = version == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         // MARK: Placement
@@ -180,8 +204,9 @@ namespace Croppet
         private void UpdateRows()
         {
             hint.Text = recording == null ? "Click one to change it."
-                : "Press the new keys, or Esc to keep the old ones. If nothing happens, Windows or another app is using those keys.";
-            resetAll.Visibility = Command.All.Any(c => c.Shortcut.Number != c.Standard.Number) ? Visibility.Visible : Visibility.Collapsed;
+                : "Press the new keys, " + (recording.Standard == null ? "Delete for none, or Esc to go back" : "or Esc to keep the old ones")
+                    + ". If nothing happens, Windows or another app is using those keys.";
+            resetAll.Visibility = Command.All.Any(c => !c.IsStandard) ? Visibility.Visible : Visibility.Collapsed;
 
             if (rows.Children.Count == 0)
                 foreach (var command in Command.All)
@@ -199,13 +224,20 @@ namespace Croppet
                 var command = Command.All[i];
                 var row = (Button)rows.Children[i];
                 bool isRecording = recording == command;
+                var shortcut = command.Shortcut;
                 var keys = new StackPanel { Orientation = Orientation.Horizontal };
-                foreach (var key in isRecording ? held : command.Shortcut.Keys) keys.Children.Add(KeyCap(key));
+                foreach (var key in isRecording ? held : shortcut == null ? new string[0] : shortcut.Keys) keys.Children.Add(KeyCap(key));
                 if (isRecording)
                     keys.Children.Add(new TextBlock { Text = held.Length == 0 ? "Press keys…" : "…", Foreground = Look.Accent, Margin = new Thickness(3, 0, 0, 0) });
+                else if (shortcut == null)
+                {
+                    var none = new TextBlock { Text = "Not set" };
+                    none.SetResourceReference(TextBlock.ForegroundProperty, "Faint");
+                    keys.Children.Add(none);
+                }
                 row.Content = Sides(new TextBlock { Text = command.Name, VerticalAlignment = VerticalAlignment.Center }, keys);
                 row.BorderBrush = isRecording ? Look.Accent : Brushes.Transparent;
-                AutomationProperties.SetName(row, command.Name + " shortcut, " + (isRecording ? "press the new keys" : command.Shortcut.Label));
+                AutomationProperties.SetName(row, command.Name + " shortcut, " + (isRecording ? "press the new keys" : shortcut == null ? "not set" : shortcut.Label));
                 AutomationProperties.SetHelpText(row, "Changes the shortcut");
             }
         }
@@ -239,7 +271,8 @@ namespace Croppet
             if (recording == null) return;
             recording = null;
             held = new string[0];
-            ShowProblem(hotKey.Register(Command.Capture.Shortcut) ? null : Taken(Command.Capture.Shortcut));
+            hotKey.Register();
+            ShowBlocked();
             UpdateRows();
         }
 
@@ -291,30 +324,36 @@ namespace Croppet
         /// <summary>Saves the pressed keys for the command, or returns why they can't be used.</summary>
         public static string Assign(ModifierKeys modifiers, Key key, Command command, HotKey hotKey)
         {
+            if (command.Standard == null && (key == Key.Delete || key == Key.Back) && (modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0)
+            {
+                command.Shortcut = null;
+                return null;
+            }
             var shortcut = Shortcut.From(modifiers, key);
             if (shortcut == null) return "Hold Ctrl or Alt as well, or use a function key.";
             var other = Command.Using(shortcut);
             if (other != null && other != command) return shortcut.Label + " is already used for " + other.Name + ".";
-            if (command == Command.Capture)
-            {
-                bool available = hotKey.Register(shortcut);
-                hotKey.Unregister();
-                if (!available) return Taken(shortcut);
-            }
+            if (Command.Everywhere.Contains(command) && !hotKey.IsFree(shortcut)) return Taken(shortcut, command);
             command.Shortcut = shortcut;
             return null;
         }
 
-        private static string Taken(Shortcut shortcut)
+        private static string Taken(Shortcut shortcut, Command command)
         {
-            return "Another app is using " + shortcut.Label + ". Pick different keys for Capture area.";
+            return "Another app is using " + shortcut.Label + ". Pick different keys for " + command.Name + ".";
+        }
+
+        private void ShowBlocked()
+        {
+            ShowProblem(hotKey.Blocked == null ? null : Taken(hotKey.Blocked.Shortcut, hotKey.Blocked));
         }
 
         private void Reset()
         {
             StopRecording();
             Command.ResetAll();
-            ShowProblem(hotKey.Register(Command.Capture.Shortcut) ? null : Taken(Command.Capture.Shortcut));
+            hotKey.Register();
+            ShowBlocked();
             UpdateRows();
         }
 

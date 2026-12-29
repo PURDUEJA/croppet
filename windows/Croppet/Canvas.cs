@@ -18,7 +18,7 @@ namespace Croppet
     /// <summary>The layer over the frozen screen: selecting an area, marking it up, producing the final image.</summary>
     internal sealed class MarkupCanvas : Canvas
     {
-        private enum DragKind { None, Select, Move, Resize, Draw, MoveGif, ResizeGif }
+        private enum DragKind { None, Select, Lasso, Move, Resize, Draw, MoveGif, ResizeGif }
 
         private readonly BitmapSource image;
         private readonly ToolState state;
@@ -27,7 +27,17 @@ namespace Croppet
         public Action OnClose = delegate { };
         public Action<Output> OnSave = delegate { };
 
+        /// <summary>Copies as soon as an area is selected, without showing any tools.</summary>
+        public bool CopiesAtOnce;
+
         public Rect? Selection { get; private set; }
+        /// <summary>The outline drawn with the right button, as fractions of the selection, so it moves and stretches with it.</summary>
+        private List<Point> lasso;
+        /// <summary>Every point the right button has been dragged through.</summary>
+        private List<Point> trail;
+        /// <summary>Where the right button went down, until it is clear whether this is a click or a lasso.</summary>
+        private Point? rightPress;
+        private Point lastPoint;
         public readonly List<Annotation> Annotations = new List<Annotation>();
         public TextBox Editor { get; private set; }
         /// <summary>The finished text being changed in the editor. It stays in the list, hidden, until the editor closes.</summary>
@@ -76,8 +86,45 @@ namespace Croppet
         public void Select(Rect? area)
         {
             Selection = area;
+            lasso = null;
             if (area == null) picker = null;
             Refresh();
+        }
+
+        /// <summary>The lasso's outline on the screen. Null when the selection is a plain box.</summary>
+        private Geometry Outline
+        {
+            get
+            {
+                if (Selection == null || lasso == null) return null;
+                var s = Selection.Value;
+                var points = lasso.Select(p => new Point(s.X + p.X * s.Width, s.Y + p.Y * s.Height)).ToList();
+                // Lines that cross leave no holes.
+                var shape = new StreamGeometry { FillRule = FillRule.Nonzero };
+                using (var line = shape.Open())
+                {
+                    line.BeginFigure(points[0], true, true);
+                    line.PolyLineTo(points, true, true);
+                }
+                shape.Freeze();
+                return shape;
+            }
+        }
+
+        private void FollowTrail()
+        {
+            var box = new Rect(new Point(trail.Min(p => p.X), trail.Min(p => p.Y)), new Point(trail.Max(p => p.X), trail.Max(p => p.Y)));
+            Selection = box;
+            lasso = trail.Select(p => new Point((p.X - box.X) / Math.Max(box.Width, 1), (p.Y - box.Y) / Math.Max(box.Height, 1))).ToList();
+        }
+
+        /// <summary>Where the opposite corner goes to make a square, as large as the drag but never past the edge of the screen.</summary>
+        private Point Square(Point from, Point to)
+        {
+            bool left = to.X < from.X, up = to.Y < from.Y;
+            double room = Math.Min(left ? from.X : ActualWidth - from.X, up ? from.Y : ActualHeight - from.Y);
+            double side = Math.Min(Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)), room);
+            return new Point(from.X + (left ? -side : side), from.Y + (up ? -side : side));
         }
 
         private static readonly Point[] HandleSpots =
@@ -191,6 +238,7 @@ namespace Croppet
         protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
         {
             e.Handled = true;
+            if (drag == DragKind.Lasso) return;
             Press(e.GetPosition(this));
             if (drag != DragKind.None) CaptureMouse();
         }
@@ -198,22 +246,66 @@ namespace Croppet
         protected override void OnMouseMove(MouseEventArgs e)
         {
             var p = e.GetPosition(this);
-            if (drag != DragKind.None) DragTo(p);
+            if (e.RightButton != MouseButtonState.Pressed) rightPress = null;
+            if (rightPress != null)
+            {
+                RightDragTo(p);
+                if (drag == DragKind.Lasso) CaptureMouse();
+            }
+            else if (drag != DragKind.None) DragTo(p, IsShiftDown);
             else Cursor = CursorAt(p);
         }
 
-        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { ReleaseMouseCapture(); }
+        private static bool IsShiftDown { get { return (Keyboard.Modifiers & ModifierKeys.Shift) != 0; } }
+
+        /// <summary>Shift takes effect at once, even while the mouse is still.</summary>
+        private void ShiftChanged(Key key)
+        {
+            if ((key == Key.LeftShift || key == Key.RightShift) && (drag == DragKind.Select || drag == DragKind.Resize)) DragTo(lastPoint, IsShiftDown);
+        }
+
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { if (drag != DragKind.Lasso) ReleaseMouseCapture(); }
 
         // Also covers a drag cut short, for example by Alt+Tab.
         protected override void OnLostMouseCapture(MouseEventArgs e) { if (e.OriginalSource == this) Release(); }
 
-        protected override void OnPreviewMouseRightButtonDown(MouseButtonEventArgs e) { e.Handled = true; }
+        protected override void OnPreviewMouseRightButtonDown(MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            if (!Toolbar.IsMouseOver) RightPress(e.GetPosition(this));
+        }
+
+        /// <summary>Outside the selection, the right button can draw a lasso.</summary>
+        public void RightPress(Point p)
+        {
+            rightPress = null;
+            if (export != null || drag != DragKind.None || Annotations.Count > 0 || Editor != null) return;
+            if (Selection == null || !Selection.Value.Contains(p)) rightPress = Snap(p);
+        }
+
+        public void RightDragTo(Point p)
+        {
+            if (rightPress != null && (p - rightPress.Value).Length >= 4 && MayStartSelection())
+            {
+                trail = new List<Point> { rightPress.Value };
+                rightPress = null;
+                Select(null);
+                drag = DragKind.Lasso;
+            }
+            if (drag == DragKind.Lasso) DragTo(p);
+        }
 
         // Right-clicking while typing should offer to copy the image, not the text.
         protected override void OnPreviewMouseRightButtonUp(MouseButtonEventArgs e)
         {
             e.Handled = true;
-            if (drag != DragKind.None || Toolbar.IsMouseOver) return;
+            rightPress = null;
+            if (drag == DragKind.Lasso) ReleaseMouseCapture();
+            else if (drag == DragKind.None && !Toolbar.IsMouseOver) OpenMenu(e);
+        }
+
+        private void OpenMenu(MouseButtonEventArgs e)
+        {
             if (export != null) return;
             var menu = Menu(e.GetPosition(this));
             menu.PlacementTarget = this;
@@ -223,6 +315,7 @@ namespace Croppet
         public void Press(Point p)
         {
             if (export != null) return;
+            rightPress = null;
             p = Snap(p);
             if (picker != null)
             {
@@ -272,21 +365,27 @@ namespace Croppet
             else if (Annotations.Count == 0 && !wasEditing && MayStartSelection())
             {
                 Selection = null;
+                lasso = null;
                 drag = DragKind.Select;
             }
             Refresh();
         }
 
-        public void DragTo(Point p)
+        public void DragTo(Point p, bool square = false)
         {
-            p = Snap(p);
+            p = lastPoint = Snap(p);
             var r = original;
             switch (drag)
             {
                 case DragKind.None:
                     return;
                 case DragKind.Select:
-                    Selection = new Rect(dragStart, p);
+                    Selection = new Rect(dragStart, square ? Square(dragStart, p) : p);
+                    break;
+                case DragKind.Lasso:
+                    if (p == trail.Last()) return;
+                    trail.Add(p);
+                    FollowTrail();
                     break;
                 case DragKind.Move:
                     Selection = new Rect(Clamp(r.X + p.X - dragStart.X, 0, ActualWidth - r.Width),
@@ -294,6 +393,8 @@ namespace Croppet
                     break;
                 case DragKind.Resize:
                     var spot = HandleSpots[handle];
+                    if (square && spot.X != 0.5 && spot.Y != 0.5)
+                        p = Square(new Point(spot.X == 0 ? r.Right : r.Left, spot.Y == 0 ? r.Bottom : r.Top), p);
                     Selection = new Rect(new Point(spot.X == 0 ? p.X : r.Left, spot.Y == 0 ? p.Y : r.Top),
                                          new Point(spot.X == 1 ? p.X : r.Right, spot.Y == 1 ? p.Y : r.Bottom));
                     break;
@@ -326,8 +427,9 @@ namespace Croppet
             draft = null;
             held = null;
             drag = DragKind.None;
-            if (Selection != null && (Selection.Value.Width < 3 || Selection.Value.Height < 3)) Selection = null;
+            if (Selection != null && (Selection.Value.Width < 3 || Selection.Value.Height < 3)) Select(null);
             Refresh();
+            if (CopiesAtOnce && Selection != null) CopyImage();
         }
 
         private Cursor CursorAt(Point p)
@@ -377,6 +479,7 @@ namespace Croppet
 
         protected override void OnPreviewKeyDown(KeyEventArgs e)
         {
+            ShiftChanged(e.Key);
             var modifiers = Keyboard.Modifiers;
             // While composing Chinese, Japanese or Korean text, Esc and friends belong to the input method.
             if (e.Key == Key.ImeProcessed && modifiers == ModifierKeys.None) return;
@@ -388,6 +491,7 @@ namespace Croppet
         // Windows reports Print Screen only when it is let go.
         protected override void OnPreviewKeyUp(KeyEventArgs e)
         {
+            ShiftChanged(e.Key);
             if (Shortcut.KeyOf(e) == Key.Snapshot) e.Handled = Perform(Keyboard.Modifiers, Key.Snapshot);
         }
 
@@ -429,7 +533,9 @@ namespace Croppet
 
         public void SelectEverything()
         {
-            if (MayStartSelection()) Select(new Rect(0, 0, ActualWidth, ActualHeight));
+            if (!MayStartSelection()) return;
+            Select(new Rect(0, 0, ActualWidth, ActualHeight));
+            if (CopiesAtOnce) CopyImage();
         }
 
         /// <summary>While typing, this drops what was typed; otherwise the last mark.</summary>
@@ -463,11 +569,27 @@ namespace Croppet
         public static DataObject ClipboardData(BitmapSource picture)
         {
             var data = new DataObject();
-            data.SetImage(picture);
+            data.SetImage(OnWhite(picture));
             data.SetData("PNG", new MemoryStream(Png(picture)));
             // Keeps Windows from sending the picture to the user's other devices.
             data.SetData("CanUploadToCloudClipboard", new MemoryStream(new byte[4]));
             return data;
+        }
+
+        /// <summary>For apps that take only plain bitmaps, where see-through parts would turn black.</summary>
+        private static BitmapSource OnWhite(BitmapSource picture)
+        {
+            if (picture.Format != PixelFormats.Bgra32) return picture;
+            int width = picture.PixelWidth, height = picture.PixelHeight, stride = (width * 3 + 3) / 4 * 4;
+            byte[] from = new byte[width * 4 * height], to = new byte[stride * height];
+            picture.CopyPixels(from, width * 4, 0);
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    int i = (y * width + x) * 4, alpha = from[i + 3];
+                    for (int c = 0; c < 3; c++) to[y * stride + x * 3 + c] = (byte)((from[i + c] * alpha + 255 * (255 - alpha)) / 255);
+                }
+            return BitmapSource.Create(width, height, picture.DpiX, picture.DpiY, PixelFormats.Bgr24, null, to, stride);
         }
 
         public void SaveImage()
@@ -701,27 +823,29 @@ namespace Croppet
         {
             base.OnRender(dc);
             var everything = new RectangleGeometry(new Rect(RenderSize));
-            Geometry shade = Selection == null ? (Geometry)everything
-                : new CombinedGeometry(GeometryCombineMode.Exclude, everything, new RectangleGeometry(Selection.Value));
+            var outline = Outline ?? (Selection == null ? null : new RectangleGeometry(Selection.Value));
+            Geometry shade = outline == null ? (Geometry)everything : new CombinedGeometry(GeometryCombineMode.Exclude, everything, outline);
             dc.DrawGeometry(Look.Brush(0, 0.45), null, shade);
             if (Selection == null) return;
             var s = Selection.Value;
 
             int now = Now;
-            dc.PushClip(new RectangleGeometry(s));
+            dc.PushClip(outline);
             foreach (var mark in Annotations) if (mark != edited) mark.Draw(dc, s.Right, now);
             if (draft != null) draft.Draw(dc, s.Right);
             dc.Pop();
 
             // A whole number of pixels wide, so it stays crisp at every scale.
             double line = Math.Max(1, Math.Round(PixelScale)) / PixelScale;
-            dc.DrawRectangle(null, Annotation.Pen(Brushes.White, line, PenLineCap.Flat, PenLineJoin.Miter),
-                             new Rect(s.X - line / 2, s.Y - line / 2, s.Width + line, s.Height + line));
+            if (lasso != null) dc.DrawGeometry(null, Annotation.Pen(Brushes.White, line), outline);
+            if (drag != DragKind.Lasso)
+                dc.DrawRectangle(null, Annotation.Pen(lasso == null ? Brushes.White : Look.Brush(0xFFFFFF, 0.4), line, PenLineCap.Flat, PenLineJoin.Miter),
+                                 new Rect(s.X - line / 2, s.Y - line / 2, s.Width + line, s.Height + line));
             var ring = Annotation.Pen(Look.Accent, 1);
             if (state.Tool == null)
                 foreach (var mark in Annotations.Where(m => m.Clip != null))
                     for (int i = 0; i < 4; i++) dc.DrawEllipse(Brushes.White, ring, Corner(i, mark.Area), 4, 4);
-            foreach (var c in HandleCenters(s)) dc.DrawEllipse(Brushes.White, ring, c, 4, 4);
+            if (drag != DragKind.Lasso) foreach (var c in HandleCenters(s)) dc.DrawEllipse(Brushes.White, ring, c, 4, 4);
 
             var pixels = PixelRect(s);
             var label = new FormattedText(export == null ? pixels.Width + " × " + pixels.Height : "Making GIF…", System.Globalization.CultureInfo.InvariantCulture,
@@ -759,7 +883,7 @@ namespace Croppet
                 if (Selection == null) return null;
                 var area = PixelRect(Selection.Value);
                 if (area.Width == 0 || area.Height == 0) return null;
-                return new Picture { Image = image, Area = area, Scale = PixelScale, Edge = Selection.Value.Right, Annotations = Annotations.ToList() };
+                return new Picture { Image = image, Area = area, Scale = PixelScale, Edge = Selection.Value.Right, Annotations = Annotations.ToList(), Outline = Outline };
             }
         }
 
@@ -768,15 +892,17 @@ namespace Croppet
         {
             CommitText();
             var picture = Picture;
-            if (picture == null) return null;
-            var area = picture.Area;
-            var result = picture.Bitmap();
-            // Record the screen's scale, so the picture pastes at the size it appeared.
-            result = new FormatConvertedBitmap(result, PixelFormats.Bgr24, null, 0);
-            int stride = (area.Width * 3 + 3) / 4 * 4;
-            var pixels = new byte[stride * area.Height];
-            result.CopyPixels(pixels, stride, 0);
-            result = BitmapSource.Create(area.Width, area.Height, 96 * PixelScale, 96 * PixelScale, PixelFormats.Bgr24, null, pixels, stride);
+            return picture == null ? null : AtScale(picture.Bitmap(), PixelScale, picture.Outline != null);
+        }
+
+        /// <summary>Records the screen's scale, so the picture pastes at the size it appeared.</summary>
+        public static BitmapSource AtScale(BitmapSource picture, double scale, bool seeThrough = false)
+        {
+            var format = seeThrough ? PixelFormats.Bgra32 : PixelFormats.Bgr24;
+            int width = picture.PixelWidth, height = picture.PixelHeight, stride = (width * format.BitsPerPixel + 31) / 32 * 4;
+            var pixels = new byte[stride * height];
+            new FormatConvertedBitmap(picture, format, null, 0).CopyPixels(pixels, stride, 0);
+            var result = BitmapSource.Create(width, height, 96 * scale, 96 * scale, format, null, pixels, stride);
             result.Freeze();
             return result;
         }

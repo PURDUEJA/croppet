@@ -53,12 +53,13 @@
   <!-- Dropdown -->
   <Style x:Key="MainButton" TargetType="Button">
     <Setter Property="Height" Value="28"/>
+    <Setter Property="Background" Value="{DynamicResource Accent}"/>
     <Setter Property="Foreground" Value="White"/>
     <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="back" Background="{DynamicResource Accent}" CornerRadius="14">
+          <Border x:Name="back" Background="{TemplateBinding Background}" CornerRadius="14">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>

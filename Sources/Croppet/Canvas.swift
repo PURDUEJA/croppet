@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 final class Canvas: NSView, NSTextViewDelegate {
     private enum Drag {
         case select(CGPoint)
+        /// Every point the right button has been dragged through.
+        case lasso([CGPoint])
         case move(from: CGPoint, original: CGRect)
         case resize(handle: Int, original: CGRect)
         case draw
@@ -21,7 +23,15 @@ final class Canvas: NSView, NSTextViewDelegate {
     var onClose: () -> Void = {}
     var onSave: (Output) -> Void = { _ in }
 
+    /// Copies as soon as an area is selected, without showing any tools.
+    var copiesAtOnce = false
+
     private(set) var selection: CGRect?
+    /// The outline drawn with the right button, as fractions of the selection, so it moves and stretches with it.
+    private var lasso: [CGPoint]?
+    /// Where the right button went down, until it is clear whether this is a click or a lasso.
+    private var rightPress: CGPoint?
+    private var lastPoint = CGPoint.zero
     private(set) var annotations: [Annotation] = []
     private(set) var editor: NSTextView?
     /// The finished text being changed in the editor. It stays in the list, hidden, until the editor closes.
@@ -88,8 +98,37 @@ final class Canvas: NSView, NSTextViewDelegate {
 
     func select(_ rect: CGRect?) {
         selection = rect
+        lasso = nil
         if rect == nil { picker = nil }
         refresh()
+    }
+
+    /// The lasso's outline on the screen. Nil when the selection is a plain box.
+    private var outline: CGPath? {
+        guard let selection, let lasso else { return nil }
+        let path = CGMutablePath()
+        path.addLines(between: lasso.map {
+            CGPoint(x: selection.minX + $0.x * selection.width, y: selection.minY + $0.y * selection.height)
+        })
+        path.closeSubpath()
+        return path
+    }
+
+    private func follow(_ points: [CGPoint]) {
+        let xs = points.map(\.x), ys = points.map(\.y)
+        let box = CGRect(from: CGPoint(x: xs.min()!, y: ys.min()!), to: CGPoint(x: xs.max()!, y: ys.max()!))
+        selection = box
+        lasso = points.map {
+            CGPoint(x: ($0.x - box.minX) / max(box.width, 1), y: ($0.y - box.minY) / max(box.height, 1))
+        }
+    }
+
+    /// Where the opposite corner goes to make a square, as large as the drag but never past the edge of the screen.
+    private func square(from a: CGPoint, to p: CGPoint) -> CGPoint {
+        let left = p.x < a.x, up = p.y < a.y
+        let room = min(left ? a.x : bounds.width - a.x, up ? a.y : bounds.height - a.y)
+        let side = min(max(abs(p.x - a.x), abs(p.y - a.y)), room)
+        return CGPoint(x: a.x + (left ? -side : side), y: a.y + (up ? -side : side))
     }
 
     private static let handleSpots: [(x: CGFloat, y: CGFloat)] =
@@ -186,9 +225,10 @@ final class Canvas: NSView, NSTextViewDelegate {
     // MARK: Mouse
 
     override func mouseDown(with event: NSEvent) {
-        guard export == nil else { return }
+        guard export == nil, !isLassoing else { return }
         let p = location(event)
         if isOnBar(p) { return }
+        rightPress = nil
         if picker != nil {
             picker = nil
             return refresh()
@@ -219,16 +259,34 @@ final class Canvas: NSView, NSTextViewDelegate {
             }
         } else if annotations.isEmpty, !wasEditing, mayStartSelection() {
             selection = nil
+            lasso = nil
             drag = .select(p)
         }
         refresh()
     }
 
     override func mouseDragged(with event: NSEvent) {
-        let p = location(event)
+        guard !isLassoing else { return }
+        drag(to: location(event), square: event.modifierFlags.contains(.shift))
+    }
+
+    /// Shift takes effect at once, even while the mouse is still.
+    override func flagsChanged(with event: NSEvent) {
+        switch drag {
+        case .select, .resize: drag(to: lastPoint, square: event.modifierFlags.contains(.shift))
+        default: super.flagsChanged(with: event)
+        }
+    }
+
+    private func drag(to p: CGPoint, square isSquare: Bool) {
+        lastPoint = p
         switch drag {
         case .select(let anchor):
-            selection = CGRect(from: anchor, to: p)
+            selection = CGRect(from: anchor, to: isSquare ? square(from: anchor, to: p) : p)
+        case .lasso(let points):
+            guard p != points.last else { return }
+            drag = .lasso(points + [p])
+            follow(points + [p])
         case .move(let from, let original):
             selection = CGRect(
                 x: min(max(original.minX + p.x - from.x, 0), bounds.width - original.width),
@@ -236,6 +294,10 @@ final class Canvas: NSView, NSTextViewDelegate {
                 width: original.width, height: original.height)
         case .resize(let handle, let r):
             let spot = Self.handleSpots[handle]
+            var p = p
+            if isSquare, spot.x != 0.5, spot.y != 0.5 {
+                p = square(from: CGPoint(x: spot.x == 0 ? r.maxX : r.minX, y: spot.y == 0 ? r.maxY : r.minY), to: p)
+            }
             selection = CGRect(
                 from: CGPoint(x: spot.x == 0 ? p.x : r.minX, y: spot.y == 0 ? p.y : r.minY),
                 to: CGPoint(x: spot.x == 1 ? p.x : r.maxX, y: spot.y == 1 ? p.y : r.maxY))
@@ -267,11 +329,46 @@ final class Canvas: NSView, NSTextViewDelegate {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if !isLassoing { endDrag() }
+    }
+
+    private func endDrag() {
+        guard drag != nil else { return }
         if let draft, draft.points.count > 1 { annotations.append(draft) }
         draft = nil
         drag = nil
-        if let s = selection, s.width < 3 || s.height < 3 { selection = nil }
+        if let s = selection, s.width < 3 || s.height < 3 { select(nil) }
         refresh()
+        if copiesAtOnce, selection != nil { copyImage() }
+    }
+
+    private var isLassoing: Bool {
+        if case .lasso = drag { true } else { false }
+    }
+
+    /// Outside the selection the right button can draw a lasso, so its menu waits for the button to come up.
+    override func rightMouseDown(with event: NSEvent) {
+        let p = location(event)
+        guard event.type == .rightMouseDown, export == nil, drag == nil, annotations.isEmpty, editor == nil, !isOnBar(p),
+              selection?.contains(p) != true else { return super.rightMouseDown(with: event) }
+        rightPress = p
+    }
+
+    override func rightMouseDragged(with event: NSEvent) {
+        let p = location(event)
+        if let start = rightPress, hypot(p.x - start.x, p.y - start.y) >= 4, mayStartSelection() {
+            rightPress = nil
+            select(nil)
+            drag = .lasso([start])
+        }
+        if isLassoing { drag(to: p, square: false) }
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        if isLassoing { return endDrag() }
+        guard rightPress != nil else { return super.rightMouseUp(with: event) }
+        rightPress = nil
+        if let menu = menu(for: event) { NSMenu.popUpContextMenu(menu, with: event, for: self) }
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -308,7 +405,7 @@ final class Canvas: NSView, NSTextViewDelegate {
         menu.autoenablesItems = false
         func add(_ title: String, _ action: Selector, _ command: Command?, enabled: Bool = true) {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-            command?.shortcut.apply(to: item)
+            command?.shortcut?.apply(to: item)
             item.target = self
             item.isEnabled = enabled
         }
@@ -361,7 +458,7 @@ final class Canvas: NSView, NSTextViewDelegate {
         case .save: saveImage()
         case .undo: undo()
         case .selectAll: if annotations.isEmpty, editor == nil { selectEverything() }
-        case .capture, nil: return false
+        case .capture, .copyArea, .copyScreen, nil: return false
         }
         return true
     }
@@ -373,6 +470,7 @@ final class Canvas: NSView, NSTextViewDelegate {
     @objc func selectEverything() {
         guard mayStartSelection() else { return }
         select(bounds)
+        if copiesAtOnce { copyImage() }
     }
 
     /// While typing, this drops what was typed; otherwise the last mark.
@@ -389,12 +487,16 @@ final class Canvas: NSView, NSTextViewDelegate {
     @objc func copyImage() {
         if isMoving { return copyGif() }
         guard let rep = render() else { return }
+        guard Self.copy(rep) else { return NSSound.beep() }
+        onClose()
+    }
+
+    static func copy(_ rep: NSBitmapImageRep) -> Bool {
         let item = NSPasteboardItem()
         if let png = rep.representation(using: .png, properties: [:]) { item.setData(png, forType: .png) }
         if let tiff = rep.tiffRepresentation { item.setData(tiff, forType: .tiff) }
         NSPasteboard.general.clearContents()
-        guard NSPasteboard.general.writeObjects([item]) else { return NSSound.beep() }
-        onClose()
+        return NSPasteboard.general.writeObjects([item])
     }
 
     /// Closes straight away; the GIF is made while the person gets on with things.
@@ -575,15 +677,18 @@ final class Canvas: NSView, NSTextViewDelegate {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let shade = NSBezierPath(rect: bounds)
-        if let selection { shade.appendRect(selection) }
-        shade.windingRule = .evenOdd
         NSColor.black.withAlphaComponent(0.45).setFill()
-        shade.fill()
+        bounds.fill()
         guard let selection else { return }
+        let outline = outline.map(NSBezierPath.init(cgPath:)) ?? NSBezierPath(rect: selection)
 
         NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(rect: selection).addClip()
+        NSGraphicsContext.current?.compositingOperation = .clear
+        outline.fill()
+        NSGraphicsContext.restoreGraphicsState()
+
+        NSGraphicsContext.saveGraphicsState()
+        outline.addClip()
         let now = now
         for (index, mark) in annotations.enumerated() where index != editedIndex { mark.draw(wrappingAt: selection.maxX, at: now) }
         draft?.draw(wrappingAt: selection.maxX)
@@ -593,8 +698,14 @@ final class Canvas: NSView, NSTextViewDelegate {
         }
 
         NSColor.white.setStroke()
-        NSBezierPath(rect: selection.insetBy(dx: -0.5, dy: -0.5)).stroke()
-        handleCenters(selection).forEach(drawDot)
+        if lasso != nil {
+            outline.stroke()
+            NSColor.white.withAlphaComponent(0.4).setStroke()
+        }
+        if !isLassoing {
+            NSBezierPath(rect: selection.insetBy(dx: -0.5, dy: -0.5)).stroke()
+            handleCenters(selection).forEach(drawDot)
+        }
 
         let px = pixelRect(selection)
         let label = (export == nil ? "\(Int(px.width)) × \(Int(px.height))" : "Making GIF…") as NSString
@@ -637,7 +748,7 @@ final class Canvas: NSView, NSTextViewDelegate {
     var picture: Picture? {
         selection.map {
             Picture(image: image, area: pixelRect($0), scale: CGFloat(image.width) / bounds.width,
-                    edge: $0.maxX, annotations: annotations)
+                    edge: $0.maxX, annotations: annotations, outline: outline)
         }
     }
 

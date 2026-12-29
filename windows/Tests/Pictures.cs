@@ -75,9 +75,8 @@ namespace Croppet
             canvas.TogglePicker(Picker.Gif);
             canvas.Stop();
 
-            using (var hotKey = new HotKey(() => { }))
+            using (var hotKey = new HotKey(command => { }))
             {
-                hotKey.Register(new Shortcut(ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift, Key.F24));
                 var dropdown = new Dropdown(hotKey, () => { }, () => { }, true);
                 var root = (Grid)dropdown.Content;
                 dropdown.Content = null;

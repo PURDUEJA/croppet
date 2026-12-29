@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var dropdown: DropdownPanel?
     private let state = ToolState()
+    private let updates = Updates()
     private var hotKey: HotKey!
     private var panels: [OverlayPanel] = []
     private var isCapturing = false
@@ -25,8 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         CopiedGif.clear()
         UserDefaults.standard.removeObject(forKey: "gifs.key")  // Test versions kept a KLIPY key here.
-        hotKey = HotKey { [weak self] in MainActor.assumeIsolated { self?.capture() } }
-        _ = hotKey.register(Command.capture.shortcut)  // The dropdown says so if this failed.
+        hotKey = HotKey { [weak self] command in MainActor.assumeIsolated { self?.capture(command) } }
+        hotKey.register()  // The dropdown says so if this failed.
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "Croppet")
@@ -57,15 +58,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openDropdown(at click: CGPoint) {
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(click, $0.frame, false) }) ?? .main else { return }
-        let dropdown = DropdownPanel(content: SettingsView(hotKey: hotKey) { [weak self] in self?.capture() })
+        let dropdown = DropdownPanel(content: SettingsView(hotKey: hotKey, updates: updates) { [weak self] in self?.capture(.capture) })
         self.dropdown = dropdown
+        Task { await updates.check() }
         dropdown.open(at: click, screen: screen.frame, menuBarBottom: min(
             screen.visibleFrame.maxY, screen.frame.maxY - NSStatusBar.system.thickness))
     }
 
     // MARK: Capture
 
-    private func capture() {
+    /// The command says what happens to the picture: marked up, or copied at once.
+    private func capture(_ command: Command) {
         guard !isCapturing, panels.isEmpty else { return }
         dropdown?.close()
         guard CGPreflightScreenCaptureAccess() else { return askForPermission() }
@@ -73,7 +76,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             defer { isCapturing = false }
             do {
-                show(try await Self.pictures())
+                if command == .copyScreen {
+                    try await copyScreen()
+                } else {
+                    show(try await Self.pictures(of: NSScreen.screens), copyingAtOnce: command == .copyArea)
+                }
             } catch {
                 NSApp.activate()
                 NSAlert(error: error).runModal()
@@ -81,11 +88,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private static func pictures() async throws -> [(NSScreen, CGImage)] {
+    /// Copies the whole of the screen the pointer is on.
+    private func copyScreen() async throws {
+        let pointer = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? .main,
+              let image = try await Self.pictures(of: [screen]).first?.1 else { return NSSound.beep() }
+        let rep = NSBitmapImageRep(cgImage: image)
+        rep.size = screen.frame.size
+        if !Canvas.copy(rep) { NSSound.beep() }
+    }
+
+    private static func pictures(of screens: [NSScreen]) async throws -> [(NSScreen, CGImage)] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let ourselves = content.applications.filter { $0.processID == getpid() }
         var result: [(NSScreen, CGImage)] = []
-        for screen in NSScreen.screens {
+        for screen in screens {
             let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
             guard let display = content.displays.first(where: { $0.displayID == id }) else { continue }
             let filter = SCContentFilter(display: display, excludingApplications: ourselves, exceptingWindows: [])
@@ -99,11 +116,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return result
     }
 
-    private func show(_ pictures: [(NSScreen, CGImage)]) {
+    private func show(_ pictures: [(NSScreen, CGImage)], copyingAtOnce: Bool) {
         state.tool = nil
         panels = pictures.map { OverlayPanel(frame: $0.frame, image: $1, state: state) }
         for panel in panels {
             let canvas = panel.canvas
+            canvas.copiesAtOnce = copyingAtOnce
             canvas.onClose = { [weak self] in self?.closeOverlay() }
             canvas.onSave = { [weak self] in self?.save($0) }
             canvas.mayStartSelection = { [weak self] in

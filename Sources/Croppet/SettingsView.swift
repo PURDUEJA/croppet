@@ -1,9 +1,11 @@
+import Carbon.HIToolbox
 import ServiceManagement
 import SwiftUI
 
 /// The dropdown under the menu bar icon.
 struct SettingsView: View {
     let hotKey: HotKey
+    @ObservedObject var updates: Updates
     let capture: () -> Void
 
     @State private var shortcuts = Dictionary(uniqueKeysWithValues: Command.allCases.map { ($0, $0.shortcut) })
@@ -21,6 +23,13 @@ struct SettingsView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            if let version = updates.newVersion {
+                Button { NSWorkspace.shared.open(Updates.page) } label: {
+                    Label("Update ready: \(version)", systemImage: "arrow.down.circle").frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+                .accessibilityHint("Opens the download page")
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
@@ -30,7 +39,7 @@ struct SettingsView: View {
                         Button("Reset all", action: reset).buttonStyle(.link).font(.caption)
                     }
                 }
-                Text(recording == nil ? "Click one to change it." : "Press the new keys, or Esc to keep the old ones. If nothing happens, macOS is using those keys.")
+                Text(hint)
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 4)
                 ForEach(Command.allCases, id: \.self, content: row)
@@ -50,11 +59,15 @@ struct SettingsView: View {
                     .onChange(of: openAtLogin) { _, on in setOpenAtLogin(on) }
             }
             gifs
-            Button("Quit Croppet") { NSApp.terminate(nil) }.buttonStyle(.plain)
+            HStack {
+                Button("Quit Croppet") { NSApp.terminate(nil) }.buttonStyle(.plain)
+                Spacer()
+                Text("Made by PURDUEJA").font(.caption).foregroundStyle(.tertiary)
+            }
         }
         .padding(14)
         .frame(width: 280)
-        .onAppear { if !hotKey.isRegistered { problem = Self.taken(Command.capture.shortcut) } }
+        .onAppear { problem = blocked }
         .onDisappear(perform: stopRecording)
     }
 
@@ -70,16 +83,22 @@ struct SettingsView: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
             }
-            Text("From KLIPY, over the internet. Turn this off to stay offline.")
+            Text("From KLIPY, over the internet.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     // MARK: Shortcuts
 
+    private var hint: String {
+        guard let recording else { return "Click one to change it." }
+        let keep = recording.standard == nil ? "Delete for none, or Esc to go back" : "or Esc to keep the old ones"
+        return "Press the new keys, \(keep). If nothing happens, macOS is using those keys."
+    }
+
     private func row(_ command: Command) -> some View {
         let isRecording = recording == command
-        let shortcut = shortcuts[command] ?? command.standard
+        let shortcut = shortcuts[command] ?? nil
         return Button { isRecording ? stopRecording() : startRecording(command) } label: {
             HStack(spacing: 3) {
                 Text(command.name)
@@ -87,8 +106,10 @@ struct SettingsView: View {
                 if isRecording {
                     ForEach(held, id: \.self, content: keycap)
                     Text(held.isEmpty ? "Press keys…" : "…").foregroundStyle(Color.accentColor)
-                } else {
+                } else if let shortcut {
                     ForEach(shortcut.keys, id: \.self, content: keycap)
+                } else {
+                    Text("Not set").foregroundStyle(.secondary)
                 }
             }
             .frame(height: 28)
@@ -97,7 +118,7 @@ struct SettingsView: View {
         }
         .buttonStyle(RowStyle(isOn: isRecording))
         .padding(.horizontal, -8)
-        .accessibilityLabel("\(command.name) shortcut, \(isRecording ? "press the new keys" : shortcut.label)")
+        .accessibilityLabel("\(command.name) shortcut, \(isRecording ? "press the new keys" : shortcut?.label ?? "not set")")
         .accessibilityHint("Changes the shortcut")
     }
 
@@ -124,7 +145,7 @@ struct SettingsView: View {
             if event.keyCode == 53 {
                 stopRecording()
             } else {
-                problem = Self.assign(event, to: command, hotKey: hotKey)
+                problem = Self.assign(event, to: command)
                 if problem == nil {
                     shortcuts[command] = command.shortcut
                     stopRecording()
@@ -140,23 +161,30 @@ struct SettingsView: View {
         self.monitor = nil
         recording = nil
         held = []
-        problem = hotKey.register(Command.capture.shortcut) ? nil : Self.taken(Command.capture.shortcut)
+        hotKey.register()
+        problem = blocked
     }
 
     /// Saves the pressed keys for the command, or returns why they can't be used.
-    static func assign(_ event: NSEvent, to command: Command, hotKey: HotKey) -> String? {
+    static func assign(_ event: NSEvent, to command: Command) -> String? {
+        if command.standard == nil, [kVK_Delete, kVK_ForwardDelete].contains(Int(event.keyCode)),
+           event.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
+            command.shortcut = nil
+            return nil
+        }
         guard let new = Shortcut(event: event) else { return "Hold ⌘, ⌥ or ⌃ as well, or use a function key." }
         if let other = Command.using(new), other != command { return "\(new.label) is already used for \(other.name)." }
-        if command == .capture {
-            defer { hotKey.unregister() }
-            guard hotKey.register(new) else { return taken(new) }
-        }
+        if Command.everywhere.contains(command), !HotKey.isFree(new) { return taken(new, for: command) }
         command.shortcut = new
         return nil
     }
 
-    private static func taken(_ shortcut: Shortcut) -> String {
-        "Another app is using \(shortcut.label). Pick different keys for Capture area."
+    private static func taken(_ shortcut: Shortcut, for command: Command) -> String {
+        "Another app is using \(shortcut.label). Pick different keys for \(command.name)."
+    }
+
+    private var blocked: String? {
+        hotKey.blocked.flatMap { command in command.shortcut.map { Self.taken($0, for: command) } }
     }
 
     private func reset() {
@@ -165,7 +193,8 @@ struct SettingsView: View {
             UserDefaults.standard.removeObject(forKey: command.rawValue)
             shortcuts[command] = command.standard
         }
-        problem = hotKey.register(Command.capture.shortcut) ? nil : Self.taken(Command.capture.shortcut)
+        hotKey.register()
+        problem = blocked
     }
 
     private func setOpenAtLogin(_ on: Bool) {

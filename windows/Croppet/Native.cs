@@ -20,6 +20,9 @@ namespace Croppet
         [StructLayout(LayoutKind.Sequential)]
         internal struct RECT { public int Left, Top, Right, Bottom; }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int X, Y; }
+
         internal const int WM_HOTKEY = 0x0312;
 
         [DllImport("user32.dll", SetLastError = true)]
@@ -64,10 +67,22 @@ namespace Croppet
         private static extern bool DeleteDC(IntPtr dc);
         [DllImport("gdi32.dll")]
         private static extern bool DeleteObject(IntPtr item);
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromPoint(POINT point, uint otherwise);
+        [DllImport("shcore.dll")]
+        private static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
         [DllImport("dwmapi.dll")]
         internal static extern int DwmFlush();
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+        /// <summary>The scale of the screen at a point: 1.5 when it is set to 150%.</summary>
+        internal static double ScaleAt(int x, int y)
+        {
+            const uint nearest = 2;
+            uint across, down;
+            return GetDpiForMonitor(MonitorFromPoint(new POINT { X = x, Y = y }, nearest), 0, out across, out down) == 0 ? across / 96.0 : 1;
+        }
 
         /// <summary>A picture of part of the desktop, in real pixels, without the mouse pointer.</summary>
         internal static BitmapSource Picture(Int32Rect area)

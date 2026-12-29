@@ -23,16 +23,24 @@ struct CanvasTests {
         panel = OverlayPanel(frame: CGRect(x: 0, y: 0, width: 400, height: 300), image: ctx.makeImage()!, state: state)
     }
 
-    func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
-        NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 300 - y), modifierFlags: [], timestamp: 0,
+    func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 300 - y), modifierFlags: flags, timestamp: 0,
                            windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
-    func drag(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) {
-        canvas.mouseDown(with: mouse(.leftMouseDown, x0, y0))
-        canvas.mouseDragged(with: mouse(.leftMouseDragged, x1, y1))
-        canvas.mouseUp(with: mouse(.leftMouseUp, x1, y1))
+    func drag(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat, _ flags: NSEvent.ModifierFlags = []) {
+        canvas.mouseDown(with: mouse(.leftMouseDown, x0, y0, flags))
+        canvas.mouseDragged(with: mouse(.leftMouseDragged, x1, y1, flags))
+        canvas.mouseUp(with: mouse(.leftMouseUp, x1, y1, flags))
     }
+
+    func lasso(_ points: (CGFloat, CGFloat)...) {
+        canvas.rightMouseDown(with: mouse(.rightMouseDown, points[0].0, points[0].1))
+        for p in points.dropFirst() { canvas.rightMouseDragged(with: mouse(.rightMouseDragged, p.0, p.1)) }
+        canvas.rightMouseUp(with: mouse(.rightMouseUp, points.last!.0, points.last!.1))
+    }
+
+    func alpha(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> CGFloat { rep.colorAt(x: x, y: y)?.alphaComponent ?? -1 }
 
     func isRed(_ rep: NSBitmapImageRep, _ x: Int, _ y: Int) -> Bool {
         guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
@@ -48,6 +56,110 @@ struct CanvasTests {
         #expect(canvas.selection == CGRect(x: 120, y: 60, width: 120, height: 140))
         drag(150, 120, 0, 0)
         #expect(canvas.selection?.origin == .zero)
+    }
+
+    @Test func shiftMakesASquareThatStaysOnScreen() {
+        drag(100, 50, 160, 150, .shift)
+        #expect(canvas.selection == CGRect(x: 100, y: 50, width: 100, height: 100))
+        // By a corner, the opposite one stays put.
+        drag(200, 150, 180, 100, .shift)
+        #expect(canvas.selection == CGRect(x: 100, y: 50, width: 80, height: 80))
+        canvas.select(nil)
+        drag(300, 200, 0, 190, .shift)
+        #expect(canvas.selection == CGRect(x: 100, y: 0, width: 200, height: 200))
+        // Pressing Shift counts at once, and letting go gives the free shape back.
+        canvas.select(nil)
+        canvas.mouseDown(with: mouse(.leftMouseDown, 10, 10))
+        canvas.mouseDragged(with: mouse(.leftMouseDragged, 60, 30))
+        func shift(_ flags: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                             characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(kVK_Shift))!
+        }
+        canvas.flagsChanged(with: shift(.shift))
+        #expect(canvas.selection == CGRect(x: 10, y: 10, width: 50, height: 50))
+        canvas.flagsChanged(with: shift([]))
+        #expect(canvas.selection == CGRect(x: 10, y: 10, width: 50, height: 20))
+        canvas.mouseUp(with: mouse(.leftMouseUp, 60, 30))
+    }
+
+    @Test func lassoKeepsOnlyWhatIsInsideIt() throws {
+        // A triangle with its right angle at the bottom left.
+        lasso((100, 100), (100, 200), (200, 200))
+        #expect(canvas.selection == CGRect(x: 100, y: 100, width: 100, height: 100))
+        func check() throws {
+            let rep = try #require(canvas.render())
+            #expect(rep.pixelsWide == 200 && rep.pixelsHigh == 200)
+            #expect(alpha(rep, 40, 160) == 1 && alpha(rep, 160, 40) == 0)
+            let png = try #require(rep.representation(using: .png, properties: [:]).flatMap(NSBitmapImageRep.init(data:)))
+            #expect(alpha(png, 40, 160) == 1 && alpha(png, 160, 40) == 0)
+        }
+        try check()
+        // The shape moves along with the selection, and marks outside it are cut off too.
+        drag(120, 180, 140, 200)
+        #expect(canvas.selection == CGRect(x: 120, y: 120, width: 100, height: 100))
+        state.tool = .box
+        state.width = 8
+        drag(130, 130, 210, 210)
+        try check()
+        let marked = try #require(canvas.render())
+        #expect(isRed(marked, 20, 100) && alpha(marked, 100, 20) == 0)
+    }
+
+    @Test func lassoStretchesAndGivesWayToABox() throws {
+        lasso((100, 100), (100, 200), (200, 200))
+        drag(200, 200, 300, 200)
+        #expect(canvas.selection == CGRect(x: 100, y: 100, width: 200, height: 100))
+        let wide = try #require(canvas.render())
+        #expect(wide.pixelsWide == 400 && alpha(wide, 180, 120) == 1 && alpha(wide, 220, 80) == 0)
+        drag(20, 20, 60, 60)
+        #expect(canvas.selection == CGRect(x: 20, y: 20, width: 40, height: 40))
+        let box = try #require(canvas.render())
+        #expect(alpha(box, 79, 0) == 1)
+        // Lines that cross leave no holes, and a flick too thin to use selects nothing.
+        canvas.select(nil)
+        lasso((100, 100), (200, 100), (200, 200), (100, 200), (100, 100), (200, 100), (200, 200), (100, 200))
+        let twice = try #require(canvas.render())
+        #expect(alpha(twice, 100, 100) == 1)
+        lasso((10, 10), (40, 10))
+        #expect(canvas.selection == nil)
+    }
+
+    @Test func lassoedGifsAreSeeThroughOutsideTheLine() throws {
+        lasso((100, 100), (100, 200), (200, 200))
+        canvas.add(try #require(GifClip(data: GifTests.file(width: 20, height: 20, delays: [0.1, 0.1]))))
+        let gif = try #require(canvas.picture?.gif())
+        let clip = try #require(GifClip(data: gif))
+        #expect(clip.frames.count == 2)
+        for frame in clip.frames {
+            let rep = NSBitmapImageRep(cgImage: frame)
+            #expect(alpha(rep, 40, 160) == 1 && alpha(rep, 160, 40) == 0)
+        }
+    }
+
+    @Test func instantCaptureCopiesAsSoonAsAnAreaIsSelected() throws {
+        let restore = keepClipboard()
+        defer { restore() }
+        var closed = 0
+        canvas.onClose = { closed += 1 }
+        canvas.copiesAtOnce = true
+        drag(100, 100, 101, 101)
+        #expect(closed == 0)
+        drag(100, 100, 200, 150)
+        #expect(closed == 1)
+        let rep = try #require(NSPasteboard.general.data(forType: .png).flatMap(NSBitmapImageRep.init(data:)))
+        #expect(rep.pixelsWide == 200 && rep.pixelsHigh == 100)
+        canvas.select(nil)
+        lasso((100, 100), (100, 200), (200, 200))
+        #expect(closed == 2)
+        canvas.selectEverything()
+        #expect(closed == 3)
+    }
+
+    @Test func onlyNewerVersionsAreOffered() {
+        func newer(_ tag: String) -> String? { Updates.newer("https://github.com/PURDUEJA/croppet/releases/tag/\(tag)", than: "1.9.0") }
+        #expect(newer("v1.10.0") == "1.10.0" && newer("v2.0.0") == "2.0.0")
+        for tag in ["v1.9.0", "v1.8.9", "v0.10.0", "v2", "v2.0.0-beta", "v2.0.0/x", ""] { #expect(newer(tag) == nil, "\(tag)") }
+        #expect(Updates.newer("https://example.com/PURDUEJA/croppet/releases/tag/v2.0.0", than: "1.9.0") == nil)
     }
 
     @Test func cropIsFullResolutionAndRightWayUp() throws {
@@ -324,7 +436,7 @@ struct CanvasTests {
     @Test func dropdownTouchesTheMenuBar() {
         let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
         for x in [5.0, 972, 1435] {
-            let dropdown = DropdownPanel(content: SettingsView(hotKey: HotKey {}) {})
+            let dropdown = DropdownPanel(content: SettingsView(hotKey: HotKey { _ in }, updates: Updates()) {})
             dropdown.open(at: CGPoint(x: x, y: 885), screen: screen, menuBarBottom: 870)
             #expect(dropdown.frame.maxY == 868)
             #expect(dropdown.frame.minX >= 8 && dropdown.frame.maxX <= 1432)
@@ -344,13 +456,21 @@ struct CanvasTests {
         func clear() { Command.allCases.forEach { UserDefaults.standard.removeObject(forKey: $0.rawValue) } }
         clear()
         defer { clear() }
-        let hotKey = HotKey {}
-        #expect(SettingsView.assign(key(kVK_ANSI_K, "k", []), to: .undo, hotKey: hotKey) != nil)
-        #expect(SettingsView.assign(key(kVK_ANSI_C, "c", .command), to: .undo, hotKey: hotKey)?.contains("Copy") == true)
+        #expect(SettingsView.assign(key(kVK_ANSI_K, "k", []), to: .undo) != nil)
+        #expect(SettingsView.assign(key(kVK_ANSI_C, "c", .command), to: .undo)?.contains("Copy") == true)
         #expect(Command.undo.shortcut == Command.undo.standard)
-        #expect(SettingsView.assign(key(kVK_F6, "", []), to: .undo, hotKey: hotKey) == nil)
-        #expect(SettingsView.assign(key(kVK_ANSI_K, "k", [.option, .shift]), to: .selectAll, hotKey: hotKey) == nil)
-        #expect(Command.selectAll.shortcut.keys == ["⌥", "⇧", "K"])
+        #expect(SettingsView.assign(key(kVK_F6, "", []), to: .undo) == nil)
+        #expect(SettingsView.assign(key(kVK_ANSI_K, "k", [.option, .shift]), to: .selectAll) == nil)
+        #expect(Command.selectAll.shortcut?.keys == ["⌥", "⇧", "K"])
+
+        // The instant captures start without keys, take some, and can go back to none. The others always have some.
+        #expect(Command.copyArea.shortcut == nil && Command.copyScreen.shortcut == nil)
+        #expect(SettingsView.assign(key(kVK_F6, "", []), to: .copyArea)?.contains("Undo") == true)
+        #expect(SettingsView.assign(key(kVK_F19, "", [.control, .option, .shift]), to: .copyArea) == nil)
+        #expect(Command.copyArea.shortcut?.label == "⌃⌥⇧F19")
+        #expect(SettingsView.assign(key(kVK_Delete, "\u{7f}", []), to: .copyArea) == nil)
+        #expect(Command.copyArea.shortcut == nil)
+        #expect(SettingsView.assign(key(kVK_Delete, "\u{7f}", []), to: .undo) != nil)
 
         // The new keys work on the overlay, the old ones stop, and the right-click menu shows them.
         panel.sendEvent(key(kVK_ANSI_K, "k", [.option, .shift]))
@@ -457,10 +577,7 @@ struct CanvasTests {
         try await Task.sleep(for: .seconds(3))
         try save(canvas, over: page, "markup")
 
-        let hotKey = HotKey {}
-        _ = hotKey.register(Command.capture.standard)
-        defer { hotKey.unregister() }
-        let dropdown = DropdownPanel(content: SettingsView(hotKey: hotKey) {})
+        let dropdown = DropdownPanel(content: SettingsView(hotKey: HotKey { _ in }, updates: Updates()) {})
         dropdown.open(at: CGPoint(x: 700, y: 885), screen: CGRect(x: 0, y: 0, width: 1440, height: 900), menuBarBottom: 870)
         defer { dropdown.close() }
         try save(dropdown.contentView!, "dropdown")

@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
+using System.Media;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -108,7 +110,7 @@ namespace Croppet
 
             CopiedGif.Clear();
             hotKey = new HotKey(Capture);
-            hotKey.Register(Command.Capture.Shortcut);  // The dropdown says so if this failed.
+            hotKey.Register();  // The dropdown says so if this failed.
 
             icon = new Forms.NotifyIcon { Text = "Croppet" };
             // Clicking the icon while the dropdown is open closes it before the click arrives, so note that first.
@@ -194,8 +196,16 @@ namespace Croppet
         private void OpenDropdown(Drawing.Point click)
         {
             if (overlays.Count > 0) return;
-            dropdown = new Dropdown(hotKey, Capture, Shutdown, Look.AppsAreDark);
+            dropdown = new Dropdown(hotKey, () => Capture(Command.Capture), Shutdown, Look.AppsAreDark);
+            dropdown.ShowUpdate(Updates.NewVersion);
             dropdown.Open(new Point(click.X, click.Y), FreeArea(Forms.Screen.FromPoint(click)));
+            CheckForUpdate(dropdown);
+        }
+
+        private static async void CheckForUpdate(Dropdown shown)
+        {
+            await Updates.Check();
+            shown.ShowUpdate(Updates.NewVersion);
         }
 
         private void CloseDropdown() { if (dropdown != null) dropdown.Dismiss(); }
@@ -219,7 +229,8 @@ namespace Croppet
 
         // MARK: Capture
 
-        private void Capture()
+        /// <summary>The command says what happens to the picture: marked up, or copied at once.</summary>
+        private void Capture(Command command)
         {
             if (isCapturing || overlays.Count > 0) return;
             isCapturing = true;
@@ -231,7 +242,8 @@ namespace Croppet
                 Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
                 Native.DwmFlush();
                 Native.DwmFlush();
-                Show(Pictures());
+                if (command == Command.CopyScreen) CopyScreen();
+                else Show(Pictures(), command == Command.CopyArea);
             }
             catch (Exception error)
             {
@@ -244,13 +256,28 @@ namespace Croppet
             }
         }
 
+        /// <summary>Copies the whole of the screen the pointer is on.</summary>
+        private static void CopyScreen()
+        {
+            var area = Forms.Screen.FromPoint(Forms.Cursor.Position).Bounds;
+            var picture = Native.Picture(new Int32Rect(area.X, area.Y, area.Width, area.Height));
+            try
+            {
+                Clipboard.SetDataObject(MarkupCanvas.ClipboardData(MarkupCanvas.AtScale(picture, Native.ScaleAt(area.X, area.Y))), true);
+            }
+            catch (ExternalException)  // Another app is holding the clipboard.
+            {
+                SystemSounds.Beep.Play();
+            }
+        }
+
         public static List<KeyValuePair<Drawing.Rectangle, BitmapSource>> Pictures()
         {
             return Forms.Screen.AllScreens.Select(s => new KeyValuePair<Drawing.Rectangle, BitmapSource>(
                 s.Bounds, Native.Picture(new Int32Rect(s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height)))).ToList();
         }
 
-        private void Show(List<KeyValuePair<Drawing.Rectangle, BitmapSource>> pictures)
+        private void Show(List<KeyValuePair<Drawing.Rectangle, BitmapSource>> pictures, bool copyingAtOnce)
         {
             state.Tool = null;
             foreach (var picture in pictures)
@@ -258,6 +285,7 @@ namespace Croppet
                 var overlay = new Overlay(picture.Key, picture.Value, state);
                 var canvas = overlay.Canvas;
                 overlays.Add(overlay);
+                canvas.CopiesAtOnce = copyingAtOnce;
                 canvas.OnClose = CloseOverlays;
                 canvas.OnSave = Save;
                 canvas.MayStartSelection = () =>

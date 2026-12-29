@@ -18,6 +18,8 @@ struct Picture: @unchecked Sendable {
     /// Where text wraps, in points.
     let edge: CGFloat
     let annotations: [Annotation]
+    /// Everything outside this is see-through, in points. Nil keeps the whole area.
+    var outline: CGPath?
 
     /// Draws the area with every mark on it. A shrink below 1 makes the result smaller than the screen.
     func bitmap(at time: Int = 0, shrink: CGFloat = 1, space: CGColorSpace? = nil) -> CGImage? {
@@ -31,6 +33,12 @@ struct Picture: @unchecked Sendable {
         else { return nil }
         ctx.scaleBy(x: CGFloat(width) / area.width, y: CGFloat(height) / area.height)
         ctx.interpolationQuality = .high
+        if let outline {
+            var toPixels = CGAffineTransform(a: scale, b: 0, c: 0, d: -scale, tx: -area.minX, ty: area.height + area.minY)
+            guard let path = outline.copy(using: &toPixels) else { return nil }
+            ctx.addPath(path)
+            ctx.clip()
+        }
         ctx.draw(crop, in: CGRect(origin: .zero, size: area.size))
         ctx.translateBy(x: -area.minX, y: area.height + area.minY)
         ctx.scaleBy(x: scale, y: -scale)
