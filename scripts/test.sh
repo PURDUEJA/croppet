@@ -10,4 +10,5 @@ if [[ "$(xcode-select -p)" == /Library/Developer/CommandLineTools ]]; then
     -Xlinker -rpath -Xlinker "$DEV/Frameworks" \
     -Xlinker -rpath -Xlinker "$DEV/usr/lib" "$@"
 fi
-swift test "$@"
+# One at a time: some tests wait for things on screen, and go wrong when others hold up the main thread.
+swift test --no-parallel "$@"
